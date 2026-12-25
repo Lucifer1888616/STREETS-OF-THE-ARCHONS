@@ -877,6 +877,9 @@ func _discover(delta: float) -> void:
 			if not Game.flags.has(key) and flat.distance_to(p.pos) < 110.0:
 				Game.flags[key] = true
 				Game.say("Discovered: %s" % p.name)
+				if p.has("note"):
+					hud.radio_line(p.note)
+					Audio.sfx("chime", -6.0)
 
 func _radio(delta: float) -> void:
 	if not player.in_vehicle() or Audio.station < 0:

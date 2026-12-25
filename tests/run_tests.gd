@@ -66,6 +66,7 @@ func _ready() -> void:
 	await test_campaign()
 	await test_systems()
 	await test_extras()
+	await test_landmarks()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -565,3 +566,51 @@ func test_extras() -> void:
 	Settings.custom_keys = keys
 	Settings.setup_input()
 	Settings.save_settings()
+
+func test_landmarks() -> void:
+	print("landmarks")
+	main.new_game()
+	await quiet()
+	var list: Array = MapData.PLACES.filter(func(p): return p.get("landmark", false))
+	var wonders: Wonders = main.landmarks.get_children().filter(func(c): return c is Wonders)[0]
+	check(list.size() >= 25, "%d landmarks on the map" % list.size())
+	var bad_block := []
+	var spill := []
+	var near_road := []
+	var sunk := []
+	for p in list:
+		var node: Node3D = wonders.sites.get(p.id)
+		var mi: MeshInstance3D = node.get_children().filter(func(c): return c is MeshInstance3D)[0]
+		var box := mi.mesh.get_aabb()
+		if p.wild:
+			if MapData.dist_to_highway(p.pos) < 45.0 or MapData.dist_to_city(p.pos) < 100.0:
+				near_road.append(p.id)
+			for d in [Vector2(30, 30), Vector2(-30, 30), Vector2(30, -30), Vector2(-30, -30)]:
+				if absf(MapData.height(p.pos.x + d.x, p.pos.y + d.y) - MapData.height(p.pos.x, p.pos.y)) > 1.0:
+					sunk.append(p.id)
+					break
+		else:
+			var centre: Vector2 = (p.pos / MapData.BLOCK).floor() * MapData.BLOCK + Vector2(48, 48)
+			if centre != p.pos or MapData.district_at(p.pos.x, p.pos.y).is_empty():
+				bad_block.append(p.id)
+			# nothing at ground level may reach the surrounding streets (cranes overhang on purpose)
+			if p.id != "cranes" and (box.position.x < -40.0 or box.end.x > 40.0 or box.position.z < -40.0 or box.end.z > 40.0):
+				spill.append(p.id)
+	check(bad_block.is_empty(), "city landmarks sit on block centres %s" % str(bad_block))
+	check(spill.is_empty(), "city landmarks stay off the streets %s" % str(spill))
+	check(near_road.is_empty(), "countryside landmarks are clear of highways %s" % str(near_road))
+	check(sunk.is_empty(), "countryside landmarks stand on level ground %s" % str(sunk))
+	# arrive at each one: it is discovered and there is ground to stand on
+	var lost := []
+	var unfound := []
+	for p in list:
+		var q := Vector3(p.pos.x, maxf(0.0, MapData.height(p.pos.x, p.pos.y)), p.pos.y + 39.0)
+		q.y = maxf(0.0, MapData.height(q.x, q.z)) + 0.4
+		main._place_player(q)
+		await frames(40)
+		if main.player.global_position.y < q.y - 1.5:
+			lost.append(p.id)
+		if not Game.flags.has("seen_" + p.id):
+			unfound.append(p.id)
+	check(lost.is_empty(), "solid ground at every landmark %s" % str(lost))
+	check(unfound.is_empty(), "every landmark can be discovered %s" % str(unfound))

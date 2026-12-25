@@ -128,6 +128,8 @@ func stats() -> void:
 		h.add_child(l)
 		h.add_child(bar)
 		box.add_child(h)
+	var total := MapData.PLACES.filter(func(p): return p.get("landmark", false))
+	_label("Landmarks found %d/%d" % [total.filter(func(p): return Game.flags.has("seen_" + p.id)).size(), total.size()], 15)
 	_label("Day %d   Missions %d/%d   Manuscripts %d/%d   Daily income $%d" % [Game.day, Game.missions_done.size(), Game.missions.size(),
 		Game.found_manuscripts.size(), Game.manuscripts.size(), Game.daily_income()], 15)
 	_button("Back", pause_menu)

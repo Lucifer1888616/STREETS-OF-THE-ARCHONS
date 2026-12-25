@@ -48,6 +48,58 @@ const HIGHWAYS := [
 
 # Points of interest shown on the map once discovered.
 const PLACES := [
+	{"id": "black_cube", "name": "The Black Cube", "pos": Vector2(2928, -2736), "icon": "+", "landmark": true, "wild": false,
+		"note": "Six obelisks face one cube. Crown City calls it public art."},
+	{"id": "amethyst", "name": "The Amethyst Casino", "pos": Vector2(2448, -2640), "icon": "+", "landmark": true, "wild": false,
+		"note": "Every clock inside is stopped at a different winning minute."},
+	{"id": "crown_spire", "name": "Crown Spire", "pos": Vector2(3504, -2640), "icon": "+", "landmark": true, "wild": false,
+		"note": "Madame Marant's offices begin where the public lift ends."},
+	{"id": "neon_dome", "name": "Neon Gardens Dome", "pos": Vector2(2928, -2256), "icon": "+", "landmark": true, "wild": false,
+		"note": "No flowers. The roots of this garden are power cables."},
+	{"id": "ring_array", "name": "Saturnian Ring Array", "pos": Vector2(3504, -1968), "icon": "+", "landmark": true, "wild": false,
+		"note": "The plaque says weather research. The rings never point at weather."},
+	{"id": "marant", "name": "Marant Estate", "pos": Vector2(3024, -3408), "icon": "+", "landmark": true, "wild": false,
+		"note": "A house with many windows and no lamps lit for visitors."},
+	{"id": "foundry", "name": "The Great Foundry", "pos": Vector2(-2448, -2832), "icon": "+", "landmark": true, "wild": false,
+		"note": "It runs three shifts and ships very little."},
+	{"id": "mantis", "name": "The Scrap Mantis", "pos": Vector2(-3312, -2640), "icon": "+", "landmark": true, "wild": false,
+		"note": "The Locusts built it from memory. None of them agree whose."},
+	{"id": "station", "name": "Ironhaven Central Station", "pos": Vector2(-3312, -1968), "icon": "+", "landmark": true, "wild": false,
+		"note": "The last timetable lists a stop that is on no map."},
+	{"id": "headframe", "name": "Copper Hills Headframe", "pos": Vector2(-2448, -2160), "icon": "+", "landmark": true, "wild": false,
+		"note": "The shaft goes deeper than any copper does."},
+	{"id": "mantid_lab", "name": "Mantid Laboratory", "pos": Vector2(-1776, -2736), "icon": "+", "landmark": true, "wild": false,
+		"note": "Perception was engineered here. The glass still hums."},
+	{"id": "pyramid", "name": "Old Pyramid of Amenti", "pos": Vector2(-240, 2544), "icon": "+", "landmark": true, "wild": false,
+		"note": "Older than the city's name for it. Pilgrims climb halfway and sit."},
+	{"id": "monad_tower", "name": "Monad Tower", "pos": Vector2(144, 3120), "icon": "+", "landmark": true, "wild": false,
+		"note": "A bank built it and borrowed a word it did not understand."},
+	{"id": "serpent_works", "name": "Serpent Refinery", "pos": Vector2(1008, 2736), "icon": "+", "landmark": true, "wild": false,
+		"note": "Red tanks, red flags, and pipes that run straight down."},
+	{"id": "cranes", "name": "Amenti Shipyard", "pos": Vector2(1008, 3888), "icon": "+", "landmark": true, "wild": false,
+		"note": "Containers come in heavier than their papers say."},
+	{"id": "lighthouse", "name": "Sun Coast Light", "pos": Vector2(-1296, 3984), "icon": "+", "landmark": true, "wild": false,
+		"note": "Sailors swear it once signalled upward."},
+	{"id": "ferris", "name": "Sun Coast Wheel", "pos": Vector2(144, 3984), "icon": "+", "landmark": true, "wild": false,
+		"note": "From the top you can see the harbor, the temple, and a seam in the sky."},
+	{"id": "rocket", "name": "Commonwealth Launch Pad", "pos": Vector2(1872, 2256), "icon": "+", "landmark": true, "wild": false,
+		"note": "Passengers are told the rocket is a monument."},
+	{"id": "grove_court", "name": "Grove Court", "pos": Vector2(-816, 3216), "icon": "+", "landmark": true, "wild": false,
+		"note": "Moshe learned to lose here, then to stop keeping count."},
+	{"id": "lotus_fountain", "name": "Lotus Fountain", "pos": Vector2(-336, 3312), "icon": "+", "landmark": true, "wild": false,
+		"note": "Seven jets. One is always broken, and someone always repairs it."},
+	{"id": "last_water", "name": "Last Water Service Station", "pos": Vector2(40, 90), "icon": "+", "landmark": true, "wild": true,
+		"note": "Fuel, ice, and a payphone that rings with no one calling."},
+	{"id": "wreck", "name": "Martian Wreck", "pos": Vector2(320, -520), "icon": "+", "landmark": true, "wild": true,
+		"note": "Kharzathi hull plate, half a century under the sand. Or half a million years."},
+	{"id": "dishes", "name": "Listening Field", "pos": Vector2(-320, -620), "icon": "+", "landmark": true, "wild": true,
+		"note": "Every dish points the same way, and it is not at a satellite."},
+	{"id": "farm", "name": "Windmill Farm", "pos": Vector2(-1450, 1500), "icon": "+", "landmark": true, "wild": true,
+		"note": "The family sells eggs and does not discuss the circles in the barley."},
+	{"id": "seven_stones", "name": "Stones of the Seven Hands", "pos": Vector2(-1900, -900), "icon": "+", "landmark": true, "wild": true,
+		"note": "Seven stones lean inward. The eighth place is left empty on purpose."},
+	{"id": "lake_shrine", "name": "Lake Shrine", "pos": Vector2(-1500, 700), "icon": "+", "landmark": true, "wild": true,
+		"note": "Offerings float out at dusk. None are expected back."},
 	{"id": "temple", "name": "Temple of Min-Hapi", "pos": Vector2(-960, 2544), "icon": "T"},
 	{"id": "home", "name": "Reed House (safehouse)", "pos": Vector2(-1040, 3032), "icon": "H"},
 	{"id": "garage", "name": "Master Sean's Garage", "pos": Vector2(-848, 3032), "icon": "G"},
@@ -155,6 +207,13 @@ static func dist_to_city(p: Vector2) -> float:
 		best = minf(best, p.distance_to(q))
 	return best
 
+## Countryside landmarks sit on levelled ground.
+static func _level_sites(p: Vector2, h: float) -> float:
+	for s in PLACES:
+		if s.get("wild", false):
+			h *= clampf((p.distance_to(s.pos) - 55.0) / 70.0, 0.0, 1.0)
+	return h
+
 static func height(x: float, z: float) -> float:
 	if _noise == null:
 		_noise = FastNoiseLite.new()
@@ -172,6 +231,7 @@ static func height(x: float, z: float) -> float:
 	var h := (_noise.get_noise_2d(x, z) * 0.5 + 0.3) * amp * flat
 	var strip := Vector2(clampf(x, AIRSTRIP.position.x, AIRSTRIP.end.x), clampf(z, AIRSTRIP.position.y, AIRSTRIP.end.y))
 	h *= clampf((p.distance_to(strip) - 12.0) / 90.0, 0.0, 1.0)
+	h = _level_sites(p, h)
 	if lake < LAKE_R:
 		h = minf(h, lerpf(-9.0, 0.0, clampf((lake - LAKE_R * 0.6) / (LAKE_R * 0.4), 0.0, 1.0)))
 	return h

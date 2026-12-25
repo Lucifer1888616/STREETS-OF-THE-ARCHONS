@@ -151,6 +151,17 @@ func loft(mat: Material, rings: Array, sides := 8, cap_top := true, cap_bottom :
 func card(mat: Material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col := Color.WHITE) -> void:
 	quad(mat, a, b, c, d, Vector2.ONE, col, col)
 
+## Invisible collision box, for shapes drawn with non-colliding lofts and bars.
+func solid(centre: Vector3, size: Vector3) -> void:
+	var h := size * 0.5
+	var p := func(x: float, y: float, z: float) -> Vector3:
+		return centre + Vector3(x * h.x, y * h.y, z * h.z)
+	for q in [[[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]],
+			[[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]], [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]],
+			[[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]]]:
+		for i in [0, 2, 1, 0, 3, 2]:
+			faces.append(p.call(q[i][0], q[i][1], q[i][2]))
+
 func build() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for m: Material in _st:

@@ -238,8 +238,11 @@ func _street_props(k: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: St
 		k.box(lamp, p + Vector3(0, 5.85, 0), Vector3(0.6, 0.18, 0.4))
 		var pr := 6.5
 		k.card(Mats.light_pool(), p + Vector3(-pr, 0.13, pr), p + Vector3(pr, 0.13, pr), p + Vector3(pr, 0.13, -pr), p + Vector3(-pr, 0.13, -pr))
-	_furniture(k, o, rng, style, e)
+	if not Landmarks.occupies(o):
+		_furniture(k, o, rng, style, e)
 	# trees / palms
+	if Landmarks.occupies(o):
+		return  # landmark blocks keep only road markings and lamps
 	if style in ["home", "temple", "coast", "shops", "crown", "old", "copper"]:
 		var palm := style in ["coast", "shops", "crown", "home"]
 		for i in 6:

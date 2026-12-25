@@ -13,8 +13,23 @@ const BLOCKS := [
 	Vector2i(-96, -4224), Vector2i(0, -4224), Vector2i(384, -4128), Vector2i(2880, 288),
 ]
 
+static var _reserved := {}
+
 static func occupies(o: Vector3) -> bool:
-	return Vector2i(int(o.x), int(o.z)) in BLOCKS
+	if _reserved.is_empty():
+		for b in BLOCKS:
+			_reserved[b] = true
+		for s in MapData.PLACES:
+			if not s.get("landmark", false):
+				continue
+			var at := Vector2i((s.pos / MapData.BLOCK).floor()) * int(MapData.BLOCK)
+			if s.wild:  # keep trees and farmhouses clear of the site and its edges
+				for dx in [-1, 0, 1]:
+					for dz in [-1, 0, 1]:
+						_reserved[at + Vector2i(dx, dz) * int(MapData.BLOCK)] = true
+			else:
+				_reserved[at] = true
+	return _reserved.has(Vector2i(int(o.x), int(o.z)))
 
 static func _label(parent: Node3D, text: String, pos: Vector3, col: Color, yaw := 0.0, size := 72) -> void:
 	var l := Label3D.new()
@@ -47,6 +62,7 @@ func build() -> void:
 	_ruins()
 	_base()
 	_airstrip()
+	add_child(Wonders.new())
 
 func _airstrip() -> void:
 	var r := MapData.AIRSTRIP
