@@ -20,6 +20,9 @@ var cracks: MeshInstance3D
 var on_fire := false
 var flames: CPUParticles3D
 var panic := 0.0
+var held := 0.0            # AI waits while someone reaches for the door
+var gunner := ""           # faction of an armed driver out looking for trouble
+var _burst := 0.0
 var rider_look: Dictionary = {}
 var _climb := 0.0
 var _was_grounded := true
@@ -238,6 +241,13 @@ func _physics_process(delta: float) -> void:
 			Game.say("")
 			world.on_hop(self)
 	elif driver == "ai" and not wrecked:
+		if held > 0.0:
+			held -= delta
+			speed = 0.0
+			velocity = Vector3(0, -6.0, 0)
+			move_and_slide()
+			_animate(delta)
+			return
 		world.population.drive(self, delta)
 		_animate(delta)
 		return

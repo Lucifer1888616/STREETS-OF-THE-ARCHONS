@@ -121,6 +121,12 @@ func _draw() -> void:
 	for sp in Stunts.SPRAYS:
 		if full or me.distance_to(sp) < 260.0:
 			icon.call(sp, "$", Color(0.4, 1.0, 0.8))
+	for sg in world.sigils.spots:
+		var at := Vector2(sg.pos.x, sg.pos.z)
+		if not world.sigils.painted(sg.id) and me.distance_to(at) < 120.0:
+			var sp: Vector2 = T.call(at)
+			if full or (sp - size * 0.5).length() < size.x * 0.5 - 6.0:
+				draw_rect(Rect2(sp - Vector2(4, 4), Vector2(8, 8)), Color(Game.factions[sg.faction].color).lightened(0.35))
 	var m = world.missions.marker
 	if m != null:
 		icon.call(Vector2(m.x, m.z), "!", Color(1.0, 0.85, 0.1))

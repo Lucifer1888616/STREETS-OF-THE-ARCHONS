@@ -10,6 +10,9 @@ var points: Array = []
 var index := 0
 var pay := 0
 var fish_t := -1.0
+var level := 0
+var quarry: Vehicle
+var patient: NPC
 
 const RACE := [Vector2(-1056, 3264), Vector2(-864, 3264), Vector2(-864, 2976), Vector2(-1248, 2976), Vector2(-1248, 3224), Vector2(-1232, 3264)]
 
@@ -76,9 +79,114 @@ func strike() -> void:
 func stop() -> void:
 	kind = ""
 	marker = null
+	level = 0
+	if quarry != null and is_instance_valid(quarry):
+		quarry.ambient = true
+		quarry.panic = 0.0
+	if patient != null and is_instance_valid(patient):
+		patient.queue_free()
+	quarry = null
+	patient = null
+
+## Police work: run a fleeing car off the road. Each one caught brings a quicker one.
+func start_vigilante() -> bool:
+	if kind != "" or not world.player.in_vehicle():
+		return false
+	kind = "vigilante"
+	level = 1
+	time_left = 100.0
+	_next_quarry()
+	Game.say("A suspect is running. Ram or shoot until the car gives up.")
+	return true
+
+func _next_quarry() -> void:
+	var here := Vector2(world.player.global_position.x, world.player.global_position.z)
+	var at := random_street(here, 70, 140)
+	var line := Vector2(at.x, roundf(at.y / 96.0) * 96.0)
+	var dir := Vector2(1, 0)
+	var pos := line + Population.lane_offset(dir)
+	quarry = world.population.spawn_vehicle(["redwater_brute", "serpent_gt", "violet_ray", "locust_offroader"][level % 4], Vector3(pos.x, 0.3, pos.y), -PI * 0.5)
+	quarry.driver = "ai"
+	quarry.ai_dir = dir
+	quarry.ai_next = Vector2((floorf(line.x / 96.0) + 1.0) * 96.0, line.y)
+	quarry.panic = 9999.0
+	quarry.set_rider(true)
+	marker = quarry.global_position
+
+## Medic shift: collect the hurt and bring them to the community kitchen's clinic.
+func start_medic() -> bool:
+	if kind != "" or not world.player.in_vehicle():
+		return false
+	kind = "medic"
+	level = 1
+	time_left = 90.0
+	_next_patient()
+	Game.say("Someone is down. Pull up gently beside them.")
+	return true
+
+func _next_patient() -> void:
+	var here := Vector2(world.player.global_position.x, world.player.global_position.z)
+	var at := random_street(here, 90, 220) + Vector2(0, 7.0)
+	patient = world.population.spawn_npc(Vector3(at.x, 0.3, at.y), "civilian")
+	patient.mission_tag = "patient"
+	patient.stun = 100000.0
+	index = 0
+	marker = patient.global_position
+
+func _emergency(delta: float) -> void:
+	time_left -= delta
+	var v: Vehicle = world.player.vehicle
+	if time_left <= 0.0 or v == null or v.wrecked:
+		Game.say("%s shift over at level %d." % [kind.capitalize(), level])
+		stop()
+		return
+	if kind == "vigilante":
+		if not is_instance_valid(quarry):
+			_next_quarry()
+		marker = quarry.global_position
+		if quarry.health < 40.0 or quarry.wrecked:
+			var reward := 150 * level
+			Game.money += reward
+			Game.train("reputation", 3.0)
+			Audio.sfx("pass")
+			if not quarry.wrecked:
+				quarry.driver = ""
+				quarry.speed = 0.0
+				quarry.set_rider(false)
+				var n: NPC = world.population.spawn_npc(quarry.global_position + quarry.global_transform.basis.x * -2.0, "gang", "serpents")
+				n.tumble(1.4, world.player, false)
+			quarry.ambient = true
+			world.hud.banner("SUSPECT STOPPED", "Level %d    +$%d" % [level, reward], Color(0.5, 0.75, 1.0), 2.5)
+			level += 1
+			time_left += 45.0
+			_next_quarry()
+		return
+	# medic
+	if index == 0:
+		if not is_instance_valid(patient):
+			_next_patient()
+		marker = patient.global_position
+		if v.global_position.distance_to(patient.global_position) < 7.0 and absf(v.speed) < 3.0:
+			patient.queue_free()
+			patient = null
+			index = 1
+			marker = _v(MapData.place("kitchen").pos)
+			Audio.sfx("pickup")
+	elif Vector2(v.global_position.x - marker.x, v.global_position.z - marker.z).length() < 10.0 and absf(v.speed) < 4.0:
+		var reward := 100 * level
+		Game.money += reward
+		Game.train("reputation", 3.0)
+		Game.train("discernment", 2.0)
+		Audio.sfx("pass")
+		world.hud.banner("PATIENT SAFE", "Level %d    +$%d" % [level, reward], Color(0.6, 1.0, 0.7), 2.5)
+		level += 1
+		time_left += 50.0
+		_next_patient()
 
 func objective() -> String:
 	match kind:
+		"vigilante": return "VIGILANTE  level %d  stop the suspect  %ds" % [level, int(time_left)]
+		"medic": return "MEDIC  level %d  %s  %ds" % [level, "reach the patient" if index == 0 else "take them to the clinic", int(time_left)]
 		"race": return "RACE gate %d/%d  %ds" % [index + 1, points.size(), int(time_left)]
 		"taxi": return "%s  %ds" % ["Pick up your fare" if index == 0 else "Drop off the fare ($%d)" % pay, int(time_left)]
 		"delivery": return "%s  %ds" % ["Collect the parcel" if index == 0 else "Deliver the parcel ($%d)" % pay, int(time_left)]
@@ -96,6 +204,9 @@ func tick(delta: float) -> void:
 		if fish_t < -1.5:
 			Game.say("It got away.")
 			stop()
+		return
+	if kind in ["vigilante", "medic"]:
+		_emergency(delta)
 		return
 	time_left -= delta
 	if time_left <= 0.0:

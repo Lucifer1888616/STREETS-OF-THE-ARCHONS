@@ -117,6 +117,50 @@ func tick(delta: float, focus: Vector3) -> void:
 	if parked < max_parked:
 		_spawn_parked(focus)
 	_airfield(focus)
+	_depot(focus, Vector2(-856, 2783), "mercy_ambulance", Color(0.93, 0.93, 0.9))
+	_depot(focus, Vector2(-652, 2790), "vigil_patrol", Color(0.09, 0.1, 0.14))
+
+## An emergency vehicle stands ready at its post.
+func _depot(focus: Vector3, at: Vector2, id: String, col: Color) -> void:
+	if max_parked == 0 or Vector2(focus.x, focus.z).distance_to(at) > 120.0:
+		return
+	for v in cars:
+		if v.spec.id == id and Vector2(v.global_position.x, v.global_position.z).distance_to(at) < 30.0:
+			return
+	spawn_vehicle(id, Vector3(at.x, 0.2, at.y), PI * 0.5, col).ambient = true
+
+var _ambush_t := 45.0
+
+## Crews the player has crossed come looking, guns out of the window.
+func ambush_check(delta: float, focus: Vector3) -> void:
+	_ambush_t -= delta
+	if _ambush_t > 0.0:
+		return
+	_ambush_t = randf_range(40.0, 80.0)
+	var d := MapData.district_at(focus.x, focus.z)
+	if d.is_empty() or Game.mission_active != "" or max_traffic == 0:
+		return
+	var owner: String = Game.territories.get(d.id, {}).get("owner", "")
+	if owner in ["", "brotherhood"] or Game.relations.get(owner, 0.0) > -55.0:
+		return
+	spawn_gunners(owner, focus)
+
+func spawn_gunners(faction: String, focus: Vector3) -> Vehicle:
+	var line := roundf(focus.z / 96.0) * 96.0
+	var dir := Vector2(1, 0)
+	var start := Vector2(focus.x - 60.0, line) + lane_offset(dir)
+	if MapData.district_at(start.x, start.y + 8.0).is_empty():
+		return null
+	var v := spawn_vehicle(Game.factions[faction].vehicles[0], Vector3(start.x, 0.3, start.y), -PI * 0.5, Color(Game.factions[faction].color))
+	v.driver = "ai"
+	v.ai_dir = dir
+	v.ai_next = Vector2((floorf(start.x / 96.0) + 1.0) * 96.0, line)
+	v.gunner = faction
+	v.speed = 9.0
+	v.ambient = true
+	v.set_rider(true)
+	Game.say("A %s car is slowing down..." % Game.factions[faction].name.split(" ")[-1])
+	return v
 
 ## One training plane waits at the airstrip.
 func _airfield(focus: Vector3) -> void:
@@ -276,6 +320,10 @@ func drive(v: Vehicle, delta: float) -> void:
 	var p := Vector2(v.global_position.x, v.global_position.z)
 	var cruise := 11.0
 	var target: Vector2
+	if v.gunner != "":
+		_shoot_from(v, delta)
+		if Vector2(world.player.global_position.x, world.player.global_position.z).distance_to(p) < 42.0:
+			cruise = 6.0
 	if v.chase != null and is_instance_valid(v.chase):
 		var t := Vector2(v.chase.global_position.x, v.chase.global_position.z)
 		var to := v.chase.global_position - v.global_position
@@ -337,3 +385,17 @@ func drive(v: Vehicle, delta: float) -> void:
 	v.speed = move_toward(v.speed, cruise, delta * (18.0 if cruise < v.speed else 6.0))
 	v.velocity = Vector3(-sin(v.rotation.y) * v.speed, 0.0 if v.is_on_floor() else -6.0, -cos(v.rotation.y) * v.speed)
 	v.move_and_slide()
+
+func _shoot_from(v: Vehicle, delta: float) -> void:
+	v._burst -= delta
+	var to: Vector3 = world.player.global_position - v.global_position
+	if v._burst > 0.0 or to.length() > 44.0:
+		return
+	v._burst = 0.28
+	Audio.sfx("shot", -10.0)
+	var muzzle := v.global_position + Vector3(0, 1.3, 0)
+	var aim: Vector3 = world.aim_point(world.player)
+	var hit: Vector3 = world.cover_between(muzzle + to.normalized() * (v.spec.w * 0.7), aim, world.player, v)
+	world.tracer(muzzle, hit)
+	if hit.distance_to(aim) < 0.05 and randf() < 0.35:
+		world.damage(world.player, 4.0, null)

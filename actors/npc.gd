@@ -17,6 +17,9 @@ var down_time := 0.0
 var armed := false
 var weapon := "pistol"
 var stun := 0.0
+var full := 0.0          # health when first hurt, for the target marker
+var knock := Vector3.ZERO
+var _blocked := 0.0
 var angry := false
 var ride: Vehicle
 var ride_slot := 0
@@ -72,7 +75,9 @@ func engage(t: Node3D) -> void:
 func hurt(amount: float, from: Node3D) -> void:
 	if state == "down" or kind == "story":
 		return
+	full = maxf(full, health)
 	health -= amount
+	cooldown = maxf(cooldown, 0.3)  # flinch
 	if health <= 0.0:
 		state = "down"
 		down_time = 0.0
@@ -169,8 +174,9 @@ func _physics_process(delta: float) -> void:
 						want = Vector3(-to.z, 0, to.x).normalized() * _strafe * 1.8
 					if cooldown <= 0.0:
 						_strike(dist)
-	velocity.x = want.x
-	velocity.z = want.z
+	velocity.x = want.x + knock.x
+	velocity.z = want.z + knock.z
+	knock = knock.move_toward(Vector3.ZERO, delta * 22.0)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
 	if state != "down":
 		if want.length() > 0.1 and not (armed and state == "fight"):
@@ -192,8 +198,13 @@ func _strike(dist: float) -> void:
 	if armed:
 		cooldown = randf_range(0.25, 0.5) if weapon == "smg" else randf_range(1.0, 1.7)
 		Audio.sfx("shot", -8.0)
-		world.tracer(global_position + Vector3(0, 1.4, 0), target.global_position + Vector3(0, 1.2, 0))
-		if randf() < clampf(0.75 - dist * 0.025, 0.15, 0.75):
+		var muzzle := global_position + Vector3(0, 1.4, 0)
+		var aim_at: Vector3 = world.aim_point(target)
+		var hit_cover: Vector3 = world.cover_between(muzzle, aim_at, target)
+		world.tracer(muzzle, hit_cover)
+		if hit_cover.distance_to(aim_at) > 0.05:
+			_strafe_t = 0.0  # no clear shot: shift position
+		elif randf() < clampf(0.75 - dist * 0.025, 0.15, 0.75):
 			world.damage(target, damage, self)
 	else:
 		cooldown = 0.9

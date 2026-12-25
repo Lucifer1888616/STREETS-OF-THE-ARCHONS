@@ -1,4 +1,12 @@
-# Progress (version 0.6)
+# Progress (version 0.7)
+
+## New in 0.7: feel and things to do (tested by the `feel` group)
+- Walking to a car door and climbing in, on foot carjacking, bailing out at speed.
+- Aim snaps to a target with a health marker; dodge roll; punch combo; blocking; cover.
+- Weapon wheel with slowed time, and number keys 1-6.
+- 24 rival sigils to paint over, with rewards; police bribes; vigilante and medic shifts;
+  drive-by ambushes from crews you have crossed; camera follows through turns.
+
 
 ## New in 0.6: action gameplay (tested by the `action` group)
 - Bat, SMG, shotgun and rifle alongside fists and pistol; automatic fire; per-weapon ammunition.
@@ -10,8 +18,8 @@
 - Gunfire scatters civilians and speeds up traffic; horn.
 - Respray booths clear the wanted level. Mission, FALLEN, DETAINED and stunt banners.
 
-Not yet: taking cover, swimming combat, aircraft weapons, vehicle flipping, weapon wheel,
-two-handed aiming poses, enter/exit body animation, traffic collisions between AI cars.
+Not yet: swimming combat, aircraft weapons, vehicle flipping, two-handed aiming poses,
+firefighter work, phone calls, eating and fitness effects, traffic collisions between AI cars.
 How it *feels* still needs a human playthrough: handling, weapon damage and prices are untuned.
 
 ## New in 0.5: car detail

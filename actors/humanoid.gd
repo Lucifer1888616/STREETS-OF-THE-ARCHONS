@@ -19,6 +19,7 @@ var weapon_id := "pistol"
 var phase := 0.0
 var punch_t := 0.0
 var down := 0.0
+var roll := 0.0     # 0..1 through a dodge roll
 
 # ---- static helpers used by props, scrolls and poles ----
 
@@ -286,7 +287,7 @@ func punch() -> void:
 func _bend(bone: int, euler: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(euler))
 
-## mode: walk, sit, drive, swim, meditate, aim, crouch, down. +x bends a limb forward.
+## mode: roll, walk, sit, drive, swim, meditate, aim, crouch, down. +x bends a limb forward.
 func animate(delta: float, speed: float, mode := "walk") -> void:
 	if skeleton == null:
 		return
@@ -312,6 +313,18 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			knees = [-1.35, -1.35]
 			arms = [Vector3(0.7, 0, -0.1), Vector3(0.7, 0, 0.1)]
 			elbows = [0.65, 0.65]
+		"roll":
+			hips.y = 0.62 - sin(roll * PI) * 0.25
+			rotation.x = -roll * TAU
+			torso.x = -1.0
+			legs = [Vector3(1.9, 0, 0), Vector3(1.9, 0, 0)]
+			knees = [-2.2, -2.2]
+			arms = [Vector3(1.2, 0, 0), Vector3(1.2, 0, 0)]
+			elbows = [1.6, 1.6]
+		"block":
+			arms = [Vector3(1.0, -0.4, 0), Vector3(1.0, 0.4, 0)]
+			elbows = [2.0, 2.0]
+			torso.x = -0.15
 		"drive":
 			hips.y = 0.56
 			legs = [Vector3(1.52, 0, -0.04), Vector3(1.52, 0, 0.04)]

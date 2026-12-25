@@ -56,6 +56,15 @@ func report(pos: Vector3, weight: float, witnessed: bool) -> void:
 		level = l
 		Game.say("VIGIL: %s" % NAMES[level])
 
+func bribe() -> void:
+	level = maxi(0, level - 1)
+	heat = THRESHOLDS[level]
+	unseen = 0.0
+	if level == 0:
+		clear()
+	else:
+		Game.say("A palm is greased. VIGIL: %s" % NAMES[level])
+
 func clear() -> void:
 	reset()
 	Game.say("The watch has lost you.")

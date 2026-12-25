@@ -172,10 +172,33 @@ func _draw_overlay() -> void:
 	if prompt != "" and dialogue.is_empty():
 		_text(Vector2(0, s.y * 0.68), prompt, fs.call(20), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if p.lock != null and is_instance_valid(p.lock):
-		var wp: Vector3 = p.lock.global_position + Vector3(0, 1.2, 0)
+		var wp: Vector3 = p.lock.global_position + Vector3(0, 2.2, 0)
 		if not p.cam.is_position_behind(wp):
+			# a marker over the head that drains from green to red
 			var sp := p.cam.unproject_position(wp)
-			overlay.draw_arc(sp, 22, 0, TAU, 4, Color(1.0, 0.3, 0.2), 3.0)
+			var left := clampf(p.lock.health / maxf(p.lock.full, p.lock.health), 0.0, 1.0)
+			var col := Color(1.0, 0.15, 0.1).lerp(Color(0.25, 1.0, 0.3), left)
+			var tri := PackedVector2Array([sp + Vector2(-13, -20), sp + Vector2(13, -20), sp])
+			overlay.draw_colored_polygon(tri, col)
+			overlay.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color.BLACK, 2.0)
+	var si: float = world.sigils.progress
+	if si > 0.0:
+		_bar(Vector2(s.x * 0.5 - 90, s.y * 0.62), 180, si, Color(0.3, 0.9, 0.5))
+	if p.wheel_open:
+		var c := s * 0.5
+		var n := Game.weapons.size()
+		var chosen := Player.wheel_sector(p.wheel_vec, n) if p.wheel_vec.length() > 0.3 else Game.weapon
+		overlay.draw_circle(c, 175 * sc, Color(0, 0, 0, 0.55))
+		for i in n:
+			var a := TAU * i / n - PI * 0.5
+			var at := c + Vector2(cos(a), sin(a)) * 118 * sc
+			var id: String = Game.weapons[i]
+			var w := Arsenal.get_def(id)
+			overlay.draw_circle(at, 44 * sc, Color(0.1, 0.35, 0.22, 0.95) if i == chosen else Color(0.08, 0.1, 0.1, 0.9))
+			overlay.draw_arc(at, 44 * sc, 0, TAU, 24, GOLD if i == chosen else Color(1, 1, 1, 0.3), 2.5)
+			_text(at + Vector2(-44 * sc, 2), w.name, fs.call(15), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 88 * sc)
+			if not w.get("melee", false):
+				_text(at + Vector2(-44 * sc, 20 * sc), str(Game.rounds(id)), fs.call(14), GOLD, HORIZONTAL_ALIGNMENT_CENTER, 88 * sc)
 	if (Input.is_action_pressed("aim") and not p.in_vehicle()) or (p.in_vehicle() and Arsenal.get_def(wname).get("driveby", false)):
 		var c := s * 0.5
 		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:

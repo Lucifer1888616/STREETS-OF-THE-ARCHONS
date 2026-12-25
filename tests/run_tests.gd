@@ -69,6 +69,7 @@ func _ready() -> void:
 	await test_landmarks()
 	await test_car_detail()
 	await test_action()
+	await test_feel()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -316,7 +317,7 @@ func test_campaign() -> void:
 	check(regal != null, "m1 provides the lowrider")
 	await _goto(regal.global_position + Vector3(-2.0, 0, 0))
 	main.toggle_vehicle()
-	await frames(5)
+	await frames(150)
 	check(p.vehicle == regal, "enter the lowrider")
 	await _goto(ms.marker)
 	await skip_dialogue()
@@ -866,3 +867,183 @@ func test_action() -> void:
 	Game.from_dict({"ammo": 7, "weapons": ["fists", "pistol"]})
 	check(Game.rounds("pistol") == 7, "older saves still load")
 	main.new_game()
+
+func test_feel() -> void:
+	print("feel")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	var road := Vector3(-1056, 0.3, 3100)
+	main._place_player(road + Vector3(-5, 0, 0))
+	await frames(20)
+	# walking to the door and climbing in
+	var car: Vehicle = await _car("harbor_saloon", road)
+	main.toggle_vehicle()
+	await frames(2)
+	check(p.entering != null and p.vehicle == null, "F starts a walk to the door")
+	var went := p.global_position
+	await frames(120)
+	check(p.vehicle == car and p.entering == null and flat(went, car.global_position) < 6.0, "then the player climbs in")
+	# bailing out at speed
+	await hold("move_forward", 2.5)
+	var speed := car.speed
+	var at := car.global_position
+	Game.health = Game.max_health()
+	main.exit_vehicle()
+	await frames(20)
+	check(speed > 12.0 and Game.health < Game.max_health() and flat(at, car.global_position) > 2.0, "bailing out hurts and the car rolls on")
+	await _clear()
+	# jacking on foot with the animation
+	main._place_player(road + Vector3(-4, 0, 0))
+	var taxi: Vehicle = await _car("ferryman_cab", road)
+	taxi.driver = "ai"
+	taxi.ai_dir = Vector2(0, -1)
+	taxi.ai_next = Vector2(-1056, 3072)
+	taxi.set_rider(true)
+	var people: int = main.population.peds.size()
+	main.toggle_vehicle()
+	await frames(120)
+	check(p.vehicle == taxi and main.population.peds.size() == people + 1, "carjack: walk up, pull them out, get in")
+	await _clear()
+	# aim locks on, and the roll
+	main._place_player(road)
+	await frames(30)
+	Game.give("pistol", 50)
+	var foe: NPC = await _person(road + Vector3(0, 0, -10), "gang", "serpents")
+	foe.state = "idle"
+	p.cam_yaw = 0.0
+	p.rotation.y = 0.0
+	Input.action_press("aim")
+	await frames(5)
+	check(p.lock == foe, "aiming snaps to the target ahead")
+	var here := p.global_position
+	Input.action_press("move_right")
+	Input.action_press("jump")
+	await frames(3)
+	check(p.roll_t > 0.0, "jump while aiming is a dodge roll")
+	Input.action_release("jump")
+	await frames(40)
+	Input.action_release("move_right")
+	check(flat(here, p.global_position) > 2.5 and absf(p.fig.rotation.x) < 0.05, "the roll covers ground and ends upright")
+	Input.action_release("aim")
+	await frames(5)
+	check(p.lock == null, "letting go of aim releases the target")
+	await _clear()
+	# three-hit combo
+	Game.weapon = 0
+	main._place_player(road)
+	await frames(20)
+	var bag: NPC = await _person(road + Vector3(0, 0, -1.4), "gang", "serpents")
+	bag.health = 500.0
+	bag.state = "idle"
+	p.cam_yaw = 0.0
+	p.rotation.y = 0.0
+	var hits := []
+	for i in 3:
+		var before := bag.health
+		p.cooldown = 0.0
+		p.attack(false)
+		hits.append(before - bag.health)
+	check(hits[2] > hits[0] * 1.5 and bag.knock.length() > 4.0, "third punch is a finisher (%.0f then %.0f)" % [hits[0], hits[2]])
+	# blocking
+	Game.health = Game.max_health()
+	p.blocking = true
+	main.damage(p, 20.0, bag)
+	check(Game.max_health() - Game.health < 6.0, "a raised guard soaks fists")
+	await _clear()
+	# cover
+	main._place_player(road)
+	await frames(20)
+	var wall: Vehicle = await _car("harbor_van", road + Vector3(0, 0, -2.2), PI * 0.5)
+	var from := road + Vector3(0, 1.4, -14)
+	var aim: Vector3 = main.aim_point(p)
+	check(main.cover_between(from, aim, p).distance_to(aim) > 0.5, "a parked van is cover")
+	wall.global_position += Vector3(30, 0, 0)
+	await frames(3)
+	check(main.cover_between(from, aim, p).distance_to(aim) < 0.05, "open ground is not")
+	await _clear()
+	# weapon wheel
+	Game.give("bat")
+	Game.give("smg", 30)
+	Game.weapon = 0
+	Input.action_press("weapon_next")
+	await frames(30)
+	check(p.wheel_open and Engine.time_scale < 1.0, "holding Q opens the wheel and slows time")
+	p.wheel_vec = Vector2(0.0, 1.0)  # six o'clock of four weapons
+	Input.action_release("weapon_next")
+	await frames(10)
+	check(not p.wheel_open and Engine.time_scale == 1.0 and Game.weapon == 2, "releasing picks the slot pointed at")
+	Input.action_press("weapon_next")
+	await frames(3)
+	Input.action_release("weapon_next")
+	await frames(3)
+	check(Game.weapon == 3, "a tap still cycles")
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_1
+	ev.pressed = true
+	p._unhandled_input(ev)
+	check(Game.current_weapon() == "fists", "number keys pick directly")
+	# police bribes
+	main.wanted.report(p.global_position, 3.0, true)
+	var lvl: int = main.wanted.level
+	var spot: Array = Pickups.SPOTS.filter(func(s): return s[2] == "bribe")[0]
+	main._place_player(Vector3(spot[0], 0.3, spot[1]))
+	await frames(10)
+	check(main.wanted.level == lvl - 1, "a bribe removes one wanted level")
+	await _clear()
+	# sigils
+	check(main.sigils.spots.size() == 24, "%d rival sigils placed" % main.sigils.spots.size())
+	var spot_s: Dictionary = main.sigils.spots[0]
+	var stand: Vector3 = spot_s.pos + Vector3(-1.2, 0.3, 0)
+	main._place_player(stand)
+	await frames(10)
+	check(p.global_position.distance_to(stand) < 1.0, "there is room to stand at the board")
+	var money := Game.money
+	await hold("interact", 0.5)
+	check(main.sigils.count() == 0, "a tap is not enough to paint")
+	await frames(60)
+	await hold("interact", 2.0)
+	check(main.sigils.count() == 1 and Game.money > money, "holding Interact paints it over")
+	for i in range(1, 6):
+		main.sigils.paint(i)
+	check(Game.weapons.has("bat") and main.sigils.count() == 6, "six sigils earn a weapon")
+	await _clear()
+	# vigilante
+	main._place_player(road + Vector3(4, 0, 0))
+	var patrol: Vehicle = await _car("vigil_patrol", road)
+	main.enter_vehicle(patrol)
+	main.wanted.reset()
+	Game.money = 0
+	check(main.activities.start_vigilante(), "vigilante work starts in a patrol car")
+	var q: Vehicle = main.activities.quarry
+	var q_from := q.global_position
+	await frames(240)
+	check(flat(q_from, q.global_position) > 25.0, "the suspect flees (%.0f m)" % flat(q_from, q.global_position))
+	q.hurt(70.0)
+	await frames(5)
+	check(Game.money == 150 and main.activities.level == 2 and main.activities.quarry != q, "stopping them pays and the next one runs")
+	await _clear()
+	# medic
+	main._place_player(road + Vector3(4, 0, 0))
+	var amb: Vehicle = await _car("mercy_ambulance", road)
+	main.enter_vehicle(amb)
+	Game.money = 0
+	check(main.activities.start_medic(), "medic shift starts in an ambulance")
+	for i in 2:
+		await _goto(main.activities.marker + Vector3(3, 0, 0))
+		await frames(20)
+	check(Game.money == 100 and main.activities.level == 2, "patient delivered, next call")
+	await _clear()
+	check(main.activities.patient == null or not is_instance_valid(main.activities.patient), "ending a shift clears the patient")
+	# enemy drive-by
+	main._place_player(road)
+	await frames(10)
+	var crew: Vehicle = main.population.spawn_gunners("serpents", p.global_position)
+	Game.health = Game.max_health()
+	Game.armor = 0.0
+	for i in 900:
+		await get_tree().physics_frame
+		if Game.health < Game.max_health():
+			break
+	check(crew != null and Game.health < Game.max_health(), "a rival crew can shoot you from their car")
+	await _clear()

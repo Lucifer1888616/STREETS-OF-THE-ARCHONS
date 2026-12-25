@@ -10,7 +10,9 @@ const SPOTS := [
 	[-948.0, 2540.0, "health", 100, ""], [-1028.0, 3034.0, "health", 100, ""], [-356.0, 3232.0, "armor", 100, ""],
 	[-800.0, 3216.0, "weapon", 0, "bat"], [-1300.0, 3420.0, "weapon", 24, "pistol"], [1000.0, 2790.0, "weapon", 60, "smg"],
 	[60.0, 108.0, "weapon", 12, "shotgun"], [300.0, -480.0, "weapon", 40, "rifle"], [144.0, 3944.0, "cash", 200, ""],
-	[-2448.0, -2780.0, "armor", 100, ""], [2928.0, -2700.0, "health", 100, ""], [-1900.0, -900.0, "health", 100, ""],
+	[-2448.0, -2780.0, "armor", 100, ""],
+	[-848.0, 3340.0, "bribe", 0, ""], [-240.0, 2900.0, "bribe", 0, ""], [1150.0, 3200.0, "bribe", 0, ""],
+	[-600.0, 3460.0, "bribe", 0, ""], [2700.0, -2500.0, "bribe", 0, ""], [-2500.0, -2500.0, "bribe", 0, ""], [2928.0, -2700.0, "health", 100, ""], [-1900.0, -900.0, "health", 100, ""],
 ]
 
 func _ready() -> void:
@@ -39,6 +41,11 @@ func _add(pos: Vector3, kind: String, amount: int, weapon: String, respawn: floa
 		"armor":
 			k.cbox(g, Vector3(0, 0.06, 0), Vector3(0.46, 0.4, 0.14), Color(0.65, 0.78, 1.0))
 			k.cbox(g, Vector3(0, -0.2, 0), Vector3(0.26, 0.14, 0.14), Color(0.65, 0.78, 1.0))
+		"bribe":
+			for i in 5:  # a five-pointed envelope seal
+				var a := TAU * i / 5.0
+				var b := TAU * (i + 2) / 5.0
+				k.tube(g, Vector3(sin(a), cos(a), 0) * 0.32, Vector3(sin(b), cos(b), 0) * 0.32, 0.035, Color(0.4, 0.7, 1.0), 4)
 		"cash":
 			for i in 3:
 				k.cbox(g, Vector3(0, i * 0.07, 0), Vector3(0.42, 0.05, 0.22), Color(0.3, 0.85, 0.35).darkened(i * 0.12))
@@ -79,6 +86,10 @@ func take(it: Dictionary) -> bool:
 			Game.say("Body armour.")
 		"cash":
 			Game.money += int(it.amount)
+		"bribe":
+			if world.wanted.level == 0:
+				return false
+			world.wanted.bribe()
 		"weapon":
 			Game.give(it.weapon, int(it.amount))
 			Game.say("Picked up: %s" % Arsenal.get_def(it.weapon).name)
@@ -105,7 +116,7 @@ func tick(delta: float) -> void:
 		var to := n.global_position - p.global_position
 		if Vector2(to.x, to.z).length() > reach or absf(to.y) > 2.5:
 			continue
-		if p.in_vehicle() and it.kind != "cash":
+		if p.in_vehicle() and it.kind not in ["cash", "bribe"]:
 			continue
 		if take(it):
 			if it.ttl >= 0.0:

@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.6: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.7: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -21,7 +21,7 @@ This is version 0.6: a playable first slice, not the finished game. See `docs/PR
 | Enter / leave vehicle | F | Y |
 | Attack / aim | left / right mouse | triggers |
 | Lock on | Tab or middle mouse | right stick press |
-| Next weapon | Q or wheel | right bumper |
+| Next weapon (hold for wheel) | Q or mouse wheel, 1-6 | right bumper |
 | Radio | R | left bumper |
 | Lowrider hydraulics | H | D-pad up |
 | Horn | B | D-pad left |
@@ -37,6 +37,10 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 - **Lose the heat:** drive into a "Quiet Respray" booth ($100, marked $ on the map).
 - **Stunt ramps:** on the airstrip, near Last Water, on the Sun Coast and in the western forest.
 - A burning car gives you a few seconds to get out.
+- **Fight:** hold Aim to lock on, press Jump to dodge-roll, land three punches for a finisher,
+  and raise your guard by aiming with fists or bat. Parked cars are cover.
+- **Paint over** rival sigils: hold Interact beside one (24 around New Amenti).
+- **Jobs:** Interact inside a VIGIL patrol car (vigilante) or the ambulance by the kitchen (medic).
 
 ## First steps
 You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I.

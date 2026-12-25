@@ -12,6 +12,7 @@ var missions: Missions
 var activities: Activities
 var pickups: Pickups
 var stunts: Stunts
+var sigils: Sigils
 var hud: Hud
 var menus: Menus
 var full_map: MapView
@@ -51,7 +52,8 @@ func _ready() -> void:
 	activities = Activities.new()
 	pickups = Pickups.new()
 	stunts = Stunts.new()
-	for s in [wanted, territory, missions, activities, pickups, stunts]:
+	sigils = Sigils.new()
+	for s in [wanted, territory, missions, activities, pickups, stunts, sigils]:
 		s.world = self
 		add_child(s)
 	_search = Node3D.new()
@@ -131,6 +133,11 @@ func reset_world() -> void:
 	activities.stop()
 	pickups.reset()
 	stunts.reset()
+	sigils.progress = 0.0
+	player.entering = null
+	player.roll_t = 0.0
+	player.wheel_open = false
+	player.get_node("Shape").disabled = false
 	hud.banner_t = 0.0
 	hud.fade = 0.0
 	hud.dialogue.clear()
@@ -152,6 +159,7 @@ func new_game() -> void:
 	player.cam_yaw = 0.0
 	_place_player(Vector3(-1040, 0.3, 3040))
 	_refresh_scrolls()
+	sigils.redraw()
 	playing = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Game.say("Emerald Grove, 2004. Sir Jacob is waiting on the porch.")
@@ -170,6 +178,7 @@ func load_slot(slot: int) -> void:
 	if active != "":
 		missions.start(active)
 	_refresh_scrolls()
+	sigils.redraw()
 	playing = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Game.say("Game loaded.")
@@ -292,6 +301,10 @@ func damage(target: Node, amount: float, from: Node) -> void:
 		if player.vehicle != null:
 			player.vehicle.hurt(amount * 0.7)
 			amount *= 0.25
+		if player.roll_t > 0.0:
+			amount *= 0.3
+		if player.blocking and from is NPC and not from.armed:
+			amount *= 0.2
 		var soak := minf(Game.armor, amount)
 		Game.armor -= soak
 		Game.health -= amount - soak
@@ -492,20 +505,29 @@ func nearest_vehicle(from: Vector3, range_m: float) -> Vehicle:
 			best = v
 	return best
 
+## Get the current driver out of the seat (and report it).
+func jack(v: Vehicle) -> void:
+	if v.chase != null:
+		crime("theft", v.global_position, 1.5, true)
+	else:
+		crime("theft", v.global_position, 0.6)
+	# the driver is hauled out onto the road, and some of them take it badly
+	var n := population.spawn_npc(v.global_position + v.global_transform.basis.x * -2.0 + Vector3(0, 0.3, 0), "police" if v.chase != null else "civilian")
+	if not v.rider_look.is_empty():
+		n.fig.dress(v.rider_look)
+	n.tumble(1.6, player, v.chase != null or randf() < 0.3)
+	if v.chase != null:
+		n.armed = true
+	Audio.sfx("punch")
+	v.driver = ""
+	v.chase = null
+	v.gunner = ""
+	v.speed = 0.0
+	v.set_rider(false)
+
 func enter_vehicle(v: Vehicle) -> void:
 	if v.driver == "ai":
-		if v.chase != null:
-			crime("theft", v.global_position, 1.5, true)
-		else:
-			crime("theft", v.global_position, 0.6)
-		# the driver is hauled out onto the road, and some of them take it badly
-		var n := population.spawn_npc(v.global_position + v.global_transform.basis.x * -2.0 + Vector3(0, 0.3, 0), "police" if v.chase != null else "civilian")
-		if not v.rider_look.is_empty():
-			n.fig.dress(v.rider_look)
-		n.tumble(1.6, player, v.chase != null or randf() < 0.3)
-		if v.chase != null:
-			n.armed = true
-		Audio.sfx("punch")
+		jack(v)
 	elif v.ambient and not v.has_meta("mine"):
 		crime("theft", v.global_position, 0.3)
 	swing_door(v)
@@ -534,7 +556,9 @@ func exit_vehicle() -> void:
 		return
 	swing_door(v)
 	v.driver = ""
-	v.speed = 0.0 if absf(v.speed) < 8.0 else v.speed * 0.4
+	var bail := absf(v.speed) if v.cls() in ["car", "bike"] else 0.0
+	if bail < 8.0:
+		v.speed = 0.0
 	v.set_rider(false)
 	player.vehicle = null
 	var side := v.global_transform.basis.x
@@ -544,6 +568,9 @@ func exit_vehicle() -> void:
 	player.teleport(spot + Vector3(0, 0.3, 0))
 	player.get_node("Shape").disabled = false
 	player.fig.visible = true
+	if bail > 10.0:  # jumping from a moving car: the car rolls on without you
+		player.start_roll(-v.global_transform.basis.z)
+		damage(player, (bail - 10.0) * 1.2, null)
 	Audio.set_radio_on(false)
 
 ## A door flaps open and shut as someone gets in or out.
@@ -629,6 +656,42 @@ func muzzle_flash(at: Vector3) -> void:
 	mi.global_position = at
 	_tracers.append([mi, 0.05])
 
+## Where a shooter aims: lower on someone crouching.
+func aim_point(target: Node3D) -> Vector3:
+	var h := 1.0
+	if target == player:
+		h = 0.7 if player.crouching else (1.0 if player.in_vehicle() else 1.55)
+	return target.global_position + Vector3(0, h, 0)
+
+## Where a shot from a to b actually stops: walls and, on foot, parked cars give cover.
+func cover_between(a: Vector3, b: Vector3, target: Node3D, shooter: Vehicle = null) -> Vector3:
+	var mask := 1 if target == player and player.in_vehicle() else 1 | 8
+	var exclude: Array[RID] = []
+	if shooter != null:
+		exclude.append(shooter.get_rid())
+	var q := PhysicsRayQueryParameters3D.create(a, b, mask, exclude)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return b if hit.is_empty() else hit.position
+
+## A small burst where something lands.
+func puff(at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = 6
+	p.lifetime = 0.28
+	p.spread = 180.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 3.0
+	var m := BoxMesh.new()
+	m.size = Vector3(0.07, 0.07, 0.07)
+	m.material = Mats.flat(Color(1.0, 0.9, 0.65), 1.0)
+	p.mesh = m
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+
 # ------------------------------------------------------------------ interaction
 
 func _near(place: String, r := 4.5) -> bool:
@@ -640,6 +703,10 @@ func _find_context() -> Array:
 	var flat := Vector2(pos.x, pos.z)
 	if activities.kind == "fishing":
 		return ["Strike", activities.strike]
+	if player.entering != null:
+		return []
+	if not player.in_vehicle() and sigils.near(pos) >= 0:
+		return ["(hold) Paint over the sigil", func(): pass]
 	if missions.step.get("type") == "meditate" and missions.marker != null and flat.distance_to(Vector2(missions.marker.x, missions.marker.z)) < 9.0 and not player.in_vehicle():
 		return ["Meditate", func(): player.meditating = true; missions.meditate_here(pos)]
 	if missions.step.get("type") == "defeat" and missions.marker != null and pos.distance_to(missions.marker) < 8.0 and not player.in_vehicle():
@@ -651,6 +718,10 @@ func _find_context() -> Array:
 			return ["Enter the street race ($50)", func(): activities.start_race()]
 		if _near("garage", 14.0):
 			return ["Garage services", garage_menu]
+		if player.vehicle.spec.id in ["vigil_patrol", "vigil_interceptor"] and activities.kind == "":
+			return ["Start vigilante work", func(): activities.start_vigilante()]
+		if player.vehicle.spec.id == "mercy_ambulance" and activities.kind == "":
+			return ["Start a medic shift", func(): activities.start_medic()]
 		if player.vehicle.spec.id == "ferryman_cab" and activities.kind == "":
 			return ["Start taxi fare", func(): activities.start_job("taxi")]
 		if _near("diner", 14.0) and activities.kind == "" and Game.mission_active == "":
@@ -911,9 +982,11 @@ func toggle_vehicle() -> void:
 	if player.in_vehicle():
 		exit_vehicle()
 		return
-	var v := nearest_vehicle(player.global_position, 2.8)
+	if player.entering != null or player.roll_t > 0.0:
+		return
+	var v := nearest_vehicle(player.global_position, 6.0)
 	if v != null:
-		enter_vehicle(v)
+		player.begin_entry(v)
 	elif _near("garage", 8.0) and not Game.garage.is_empty():
 		garage_collect()
 
@@ -960,11 +1033,13 @@ func _process(delta: float) -> void:
 	activities.tick(delta)
 	pickups.tick(delta)
 	stunts.tick(delta)
+	sigils.tick(delta)
+	population.ambush_check(delta, focus)
 	_position_givers()
 	_update_signals()
 	_context = [] if hud.in_dialogue() else _find_context()
 	hud.prompt = "" if _context.is_empty() else "[%s] %s" % [Settings.key_name("interact"), _context[0]]
-	if not player.in_vehicle() and nearest_vehicle(focus, 2.8) != null and _context.is_empty():
+	if not player.in_vehicle() and player.entering == null and nearest_vehicle(focus, 2.8) != null and _context.is_empty():
 		hud.prompt = "[%s] Drive %s" % [Settings.key_name("vehicle"), nearest_vehicle(focus, 2.8).spec.name]
 	_update_marker()
 	_discover(delta)

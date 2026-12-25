@@ -17,6 +17,16 @@ var meditating := false
 var climbing := 0.0
 var cooldown := 0.0
 var shake := 0.0
+var entering = null            # {car, t, phase, from}
+var roll_t := 0.0
+var _roll_dir := Vector3.ZERO
+var combo := 0
+var _combo_t := 0.0
+var blocking := false
+var wheel_open := false
+var wheel_vec := Vector2.ZERO
+var _wheel_held := -1.0
+var _auto_lock := false
 var _idle_look := 10.0
 var _fall := 0.0
 var look: Dictionary = {}
@@ -65,6 +75,14 @@ func in_vehicle() -> bool:
 	return vehicle != null
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6:
+		var want: String = Arsenal.ORDER[e.physical_keycode - KEY_1]
+		if Game.weapons.has(want):
+			Game.weapon = Game.weapons.find(want)
+		return
+	if wheel_open and e is InputEventMouseMotion:
+		wheel_vec = (wheel_vec + e.relative * 0.012).limit_length(1.0)
+		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		cam_yaw -= e.relative.x * 0.0028 * Settings.mouse_sens
 		cam_pitch = clampf(cam_pitch - e.relative.y * 0.0022 * Settings.mouse_sens, -1.2, 0.6)
@@ -75,12 +93,22 @@ func forward() -> Vector3:
 
 func teleport(p: Vector3) -> void:
 	global_position = p
+	entering = null
+	roll_t = 0.0
 	_fall = 0.0
 	velocity = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
 	_idle_look += delta
+	_combo_t -= delta
+	if _combo_t <= 0.0:
+		combo = 0
+	_weapon_wheel(delta)
+	if entering != null:
+		_climb_in(delta)
+		_camera(delta)
+		return
 	shake = move_toward(shake, 0.0, delta * 1.8)
 	if vehicle != null:
 		global_position = vehicle.global_position
@@ -97,6 +125,9 @@ func _physics_process(delta: float) -> void:
 		global_position.y = lerpf(_climb_from.y, _climb_to.y, minf(1.0, t * 1.6))
 		fig.animate(delta, 2.0, "crouch")
 		_camera(delta)
+		return
+	if roll_t > 0.0:
+		_rolling(delta)
 		return
 	var basis_y := Basis(Vector3.UP, cam_yaw)
 	var dir := basis_y * Vector3(input.x, 0, input.y)
@@ -122,6 +153,9 @@ func _physics_process(delta: float) -> void:
 			Game.train("swimming", delta * 0.3)
 	if input.length() > 0.1:
 		meditating = false
+	# the camera swings with you through turns once you stop moving it yourself
+	if _idle_look > 2.0 and not aiming and lock == null and input.y < -0.3 and absf(input.x) > 0.2:
+		cam_yaw -= input.x * delta * 1.1
 	velocity.x = move_toward(velocity.x, dir.x * speed, delta * 45.0)
 	velocity.z = move_toward(velocity.z, dir.z * speed, delta * 45.0)
 	if swimming:
@@ -143,11 +177,14 @@ func _physics_process(delta: float) -> void:
 		breath = 100.0
 		if is_on_floor():
 			velocity.y = 0.0
-			if Input.is_action_just_pressed("jump") and not frozen:
+			if Input.is_action_just_pressed("jump") and not frozen and (lock != null or aiming):
+				start_roll(dir if dir.length() > 0.1 else -forward())
+			elif Input.is_action_just_pressed("jump") and not frozen:
 				if not _try_climb():
 					velocity.y = 6.4
 		else:
 			velocity.y -= 18.0 * delta
+	blocking = aiming and lock == null and Arsenal.get_def(Game.current_weapon()).get("melee", false)
 	move_and_slide()
 	# a long drop hurts
 	if is_on_floor() or swimming:
@@ -175,19 +212,28 @@ func _physics_process(delta: float) -> void:
 	if face.length() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), minf(1.0, delta * 14.0))
 	if not frozen:
+		var gun: bool = not Arsenal.get_def(Game.current_weapon()).get("melee", false)
+		if Input.is_action_just_pressed("aim") and gun and lock == null:
+			var t: NPC = world.nearest_target(global_position, forward(), 32.0)
+			if t != null and forward().dot((t.global_position - global_position).normalized()) > 0.93:
+				lock = t
+				_auto_lock = true
+		if _auto_lock and not Input.is_action_pressed("aim"):
+			lock = null
+			_auto_lock = false
 		if Input.is_action_just_pressed("lock_on"):
 			lock = null if lock != null else world.nearest_target(global_position, forward(), 25.0)
 		var held: bool = Arsenal.get_def(Game.current_weapon()).get("auto", false) and Input.is_action_pressed("attack")
 		if Input.is_action_just_pressed("attack") or held:
 			attack(aiming)
-		if Input.is_action_just_pressed("weapon_next"):
-			Game.weapon = (Game.weapon + 1) % Game.weapons.size()
 	var id := Game.current_weapon()
 	var armed: bool = not Arsenal.get_def(id).get("melee", false)
 	fig.set_weapon(id)
 	fig.gun.visible = id != "fists"
 	var mode := "walk"
-	if meditating:
+	if blocking:
+		mode = "block"
+	elif meditating:
 		mode = "meditate"
 	elif swimming:
 		mode = "swim"
@@ -197,6 +243,101 @@ func _physics_process(delta: float) -> void:
 		mode = "aim"
 	fig.animate(delta, Vector2(velocity.x, velocity.z).length(), mode)
 	_camera(delta)
+
+func start_roll(dir: Vector3) -> void:
+	if roll_t > 0.0 or swimming:
+		return
+	roll_t = 0.5
+	_roll_dir = Vector3(dir.x, 0, dir.z).normalized()
+	rotation.y = atan2(-_roll_dir.x, -_roll_dir.z)
+
+func _rolling(delta: float) -> void:
+	roll_t = maxf(0.0, roll_t - delta)
+	velocity.x = _roll_dir.x * 8.0
+	velocity.z = _roll_dir.z * 8.0
+	velocity.y = -2.0 if is_on_floor() else velocity.y - 18.0 * delta
+	move_and_slide()
+	fig.roll = 1.0 - roll_t / 0.5
+	fig.animate(delta, 0.0, "roll" if roll_t > 0.0 else "walk")
+	_camera(delta)
+
+## Where the driver's door is, in the world.
+func _door_of(v: Vehicle) -> Vector3:
+	var at := v.global_transform * Vector3(-(v.spec.w * 0.5 + 0.5), 0.0, -0.2)
+	at.y = global_position.y
+	return at
+
+func begin_entry(v: Vehicle) -> void:
+	entering = {"car": v, "t": 0.0, "phase": "walk", "from": global_position}
+	lock = null
+	meditating = false
+	velocity = Vector3.ZERO
+	v.held = 2.5
+
+## Walk to the door, haul out whoever is there, and slide into the seat.
+func _climb_in(delta: float) -> void:
+	var v = entering.car
+	if not is_instance_valid(v) or v.wrecked or global_position.distance_to(v.global_position) > 10.0:
+		entering = null
+		return
+	entering.t += delta
+	var door := _door_of(v)
+	if entering.phase == "walk":
+		var to := door - global_position
+		to.y = 0
+		if to.length() < 0.3 or entering.t > 1.3:
+			entering.phase = "in"
+			entering.t = 0.0
+			entering.from = global_position
+			v.held = 1.5
+			if v.driver == "ai":
+				world.jack(v)
+			world.swing_door(v)
+			get_node("Shape").disabled = true
+		else:
+			var step := to.normalized() * minf(5.5 * delta, to.length())
+			global_position += step
+			rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), minf(1.0, delta * 12.0))
+			fig.animate(delta, 5.5, "walk")
+		return
+	var k := clampf(entering.t / 0.45, 0.0, 1.0)
+	var seat: Vector3 = v.global_transform * v.seat
+	global_position = (entering.from as Vector3).lerp(seat, k)
+	rotation.y = lerp_angle(rotation.y, v.rotation.y, minf(1.0, delta * 10.0))
+	fig.animate(delta, 0.0, "crouch" if k < 0.6 else "drive")
+	if k >= 1.0:
+		entering = null
+		world.enter_vehicle(v)
+
+## Tap to cycle; hold for the wheel, which slows time while you choose.
+func _weapon_wheel(delta: float) -> void:
+	var usable := not frozen and entering == null
+	if usable and Input.is_action_just_pressed("weapon_next"):
+		_wheel_held = 0.0
+	if _wheel_held < 0.0:
+		return
+	if usable and Input.is_action_pressed("weapon_next"):
+		_wheel_held += delta / maxf(Engine.time_scale, 0.1)
+		if _wheel_held > 0.22 and not wheel_open and Game.weapons.size() > 1:
+			wheel_open = true
+			wheel_vec = Vector2.ZERO
+			Engine.time_scale = 0.3
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		if wheel_open and stick.length() > 0.4:
+			wheel_vec = stick.limit_length(1.0)
+		return
+	if wheel_open:
+		if wheel_vec.length() > 0.3:
+			Game.weapon = wheel_sector(wheel_vec, Game.weapons.size())
+		wheel_open = false
+		Engine.time_scale = 1.0
+	else:
+		Game.weapon = (Game.weapon + 1) % Game.weapons.size()
+	_wheel_held = -1.0
+
+## Which of n slots a direction points at; slot 0 is at twelve o'clock.
+static func wheel_sector(dir: Vector2, n: int) -> int:
+	return posmod(roundi((dir.angle() + PI * 0.5) / (TAU / n)), n)
 
 func _try_climb() -> bool:
 	var f := Vector3(-sin(rotation.y), 0, -cos(rotation.y))
@@ -225,11 +366,20 @@ func attack(aiming: bool) -> void:
 		cooldown = w.rate
 		fig.punch()
 		var best: NPC = lock if lock != null and lock.global_position.distance_to(global_position) < w.range else world.nearest_target(global_position, forward(), w.range)
+		combo = combo % 3 + 1
+		_combo_t = 0.9
 		if best != null:
 			Audio.sfx("punch")
 			var to := best.global_position - global_position
 			rotation.y = atan2(-to.x, -to.z)
-			world.damage(best, w.damage + Game.stats.strength * 0.2 + Game.stats.combat * 0.15, self)
+			var hit: float = w.damage + Game.stats.strength * 0.2 + Game.stats.combat * 0.15
+			if combo == 3:  # the finisher sends them sprawling
+				hit *= 1.9
+				cooldown = w.rate * 1.6
+				best.knock = Vector3(to.x, 0, to.z).normalized() * 9.0
+				shake = 0.25
+			world.puff(best.global_position + Vector3(0, 1.2, 0))
+			world.damage(best, hit, self)
 			Game.train("combat", 0.4)
 			Game.train("strength", 0.1)
 		return
@@ -267,6 +417,7 @@ func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			end = hit.position
+			world.puff(end)
 			if hit.collider is NPC or hit.collider is Vehicle:
 				world.damage(hit.collider, w.damage + Game.stats.combat * 0.15, self)
 		world.tracer(from, end)
@@ -278,8 +429,6 @@ func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
 
 ## Shooting from the wheel: whoever the camera is pointing at, out to the side or ahead.
 func _driveby() -> void:
-	if Input.is_action_just_pressed("weapon_next"):
-		Game.weapon = (Game.weapon + 1) % Game.weapons.size()
 	var id := Game.current_weapon()
 	var w := Arsenal.get_def(id)
 	if not w.get("driveby", false):
