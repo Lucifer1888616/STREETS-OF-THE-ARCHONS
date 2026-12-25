@@ -1,0 +1,14 @@
+{
+ "brotherhood": {"name": "Min-Hapi Brotherhood", "color": "1f9a55", "trim": "e8c040", "headquarters": "Temple Heights", "leader": "Sir Jacob",
+  "look": {"top": "1f7a48", "pants": "223028", "accent": "d8b23a", "style": "bandana"},
+  "vehicles": ["grove_regal", "nile_cruiser", "hapi_deuce"], "creed": "Liberation, communal solidarity, discernment and resistance to domination."},
+ "serpents": {"name": "Crimson Serpents", "color": "b01c22", "trim": "111111", "headquarters": "Redwater Industrial District", "leader": "Cassius Vane",
+  "look": {"top": "9a1620", "pants": "2a2c22", "accent": "b01c22", "style": "bandana", "shoes": "151515"},
+  "vehicles": ["redwater_brute", "serpent_gt", "serpent_chopper"], "creed": "Control of what lies beneath Redwater. Backed by Kharzathi interests."},
+ "crown": {"name": "Violet Crown", "color": "6d2fae", "trim": "c9ccd4", "headquarters": "Crown City", "leader": "Madame Ysolde Marant",
+  "look": {"top": "4b1f7a", "pants": "17151f", "accent": "c9ccd4", "style": "short", "shoes": "101014"},
+  "vehicles": ["obsidian_regent", "violet_ray", "crown_limousine"], "creed": "A permanent hierarchy beneath the Black Cube."},
+ "locusts": {"name": "Amber Locusts", "color": "d69a12", "trim": "3a3a3a", "headquarters": "Ashlands", "leader": "Juno Okafor",
+  "look": {"top": "c8900f", "pants": "33312e", "accent": "8a6a30", "style": "mask"},
+  "vehicles": ["locust_dirt_250", "ashland_pickup", "locust_offroader"], "creed": "Salvage, smuggling and experiments. Few know who tunes their signal."}
+}

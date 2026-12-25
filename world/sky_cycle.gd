@@ -1,0 +1,115 @@
+class_name SkyCycle
+extends Node3D
+## Day/night, weather, fog and the PS2-era sky gradient.
+
+var env: Environment
+var sun: DirectionalLight3D
+var sky_mat: ProceduralSkyMaterial
+var rain: CPUParticles3D
+const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
+
+# hour, sky top, horizon, sun colour, sun energy, ambient
+const KEYS := [
+	[0.0, Color(0.015, 0.025, 0.11), Color(0.07, 0.1, 0.24), Color(0.4, 0.5, 0.9), 0.34, Color(0.34, 0.4, 0.66)],
+	[5.0, Color(0.04, 0.06, 0.2), Color(0.24, 0.18, 0.34), Color(0.5, 0.5, 0.8), 0.25, Color(0.36, 0.38, 0.62)],
+	[7.0, Color(0.3, 0.45, 0.72), Color(0.96, 0.66, 0.45), Color(1.0, 0.78, 0.55), 0.85, Color(0.55, 0.48, 0.5)],
+	[12.0, Color(0.22, 0.46, 0.82), Color(0.7, 0.79, 0.86), Color(1.0, 0.96, 0.88), 1.05, Color(0.62, 0.62, 0.66)],
+	[17.0, Color(0.3, 0.38, 0.7), Color(0.98, 0.68, 0.36), Color(1.0, 0.72, 0.42), 0.95, Color(0.6, 0.48, 0.45)],
+	[19.0, Color(0.16, 0.12, 0.38), Color(0.98, 0.4, 0.2), Color(1.0, 0.45, 0.25), 0.6, Color(0.46, 0.3, 0.42)],
+	[21.0, Color(0.02, 0.03, 0.14), Color(0.1, 0.11, 0.28), Color(0.4, 0.5, 0.9), 0.36, Color(0.36, 0.4, 0.66)],
+	[24.0, Color(0.015, 0.025, 0.11), Color(0.07, 0.1, 0.24), Color(0.4, 0.5, 0.9), 0.34, Color(0.34, 0.4, 0.66)],
+]
+
+func _ready() -> void:
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sun_angle_max = 8.0
+	sky_mat.sky_curve = 0.12
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_sky_affect = 0.15
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 55.0
+	add_child(sun)
+	rain = CPUParticles3D.new()
+	rain.amount = 700
+	rain.lifetime = 0.9
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(22, 0.5, 22)
+	rain.direction = Vector3.DOWN
+	rain.spread = 2.0
+	rain.initial_velocity_min = 22.0
+	rain.initial_velocity_max = 28.0
+	rain.gravity = Vector3.ZERO
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.015, 0.6, 0.015)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.65, 0.72, 0.85)
+	drop.material = m
+	rain.mesh = drop
+	rain.emitting = false
+	add_child(rain)
+	apply()
+
+func tick(delta: float, focus: Vector3) -> void:
+	Game.advance_time(delta * TIME_SCALE)
+	rain.global_position = focus + Vector3(0, 14, 0)
+	rain.emitting = Game.weather == "rain"
+	if randf() < delta / 240.0:
+		var roll := randf()
+		Game.weather = "clear" if roll < 0.6 else ("haze" if roll < 0.8 else "rain")
+	apply()
+
+func apply() -> void:
+	var h := Game.clock
+	var i := 0
+	while i < KEYS.size() - 2 and h >= KEYS[i + 1][0]:
+		i += 1
+	var a: Array = KEYS[i]
+	var b: Array = KEYS[i + 1]
+	var t := clampf((h - a[0]) / (b[0] - a[0]), 0.0, 1.0)
+	var top: Color = a[1].lerp(b[1], t)
+	var hor: Color = a[2].lerp(b[2], t)
+	var overcast := 0.7 if Game.weather == "rain" else (0.3 if Game.weather == "haze" else 0.0)
+	var grey := Color(0.42, 0.45, 0.5) * clampf(hor.get_luminance() * 1.6, 0.15, 1.0)
+	top = top.lerp(grey, overcast)
+	hor = hor.lerp(grey, overcast)
+	sky_mat.sky_top_color = top
+	sky_mat.sky_horizon_color = hor
+	sky_mat.ground_horizon_color = hor
+	sky_mat.ground_bottom_color = hor.darkened(0.4)
+	sun.light_color = a[3].lerp(b[3], t)
+	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - overcast * 0.5)
+	env.ambient_light_color = a[5].lerp(b[5], t)
+	env.ambient_light_energy = 0.9
+	# sun by day, moon by night: always above the horizon
+	var day_t := fposmod(h - 6.0, 12.0) / 12.0
+	sun.rotation = Vector3(-deg_to_rad(12.0 + sin(day_t * PI) * 55.0), deg_to_rad(-90.0 + day_t * 180.0), 0)
+	var far: int = Streamer.FAR[Settings.draw_distance]
+	env.fog_light_color = hor
+	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0
+	env.fog_depth_end = far * MapData.CHUNK * (0.95 - overcast * 0.4)
+	RenderingServer.global_shader_parameter_set("night_factor", night_factor())
+
+static func night_factor() -> float:
+	var h := Game.clock
+	if h < 6.0 or h >= 20.0:
+		return 1.0
+	if h < 7.0:
+		return 7.0 - h
+	if h >= 18.5:
+		return (h - 18.5) / 1.5
+	return 0.0

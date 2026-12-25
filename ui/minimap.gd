@@ -1,0 +1,161 @@
+class_name MapView
+extends Control
+## Draws the minimap (circular, player-up) or the full interactive world map.
+
+var world: Node
+var full := false
+var zoom := 0.09          # pixels per metre
+var pan := Vector2.ZERO   # world centre of the full map
+var _drag := false
+
+func _ready() -> void:
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_STOP if full else Control.MOUSE_FILTER_IGNORE
+
+func open_at(p: Vector3) -> void:
+	pan = Vector2(p.x, p.z)
+	zoom = 0.16
+
+func _to_screen(p: Vector2, centre: Vector2, rot: float) -> Vector2:
+	return size * 0.5 + (p - centre).rotated(rot) * zoom
+
+func from_screen(s: Vector2) -> Vector2:
+	return (s - size * 0.5) / zoom + pan
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom = minf(0.8, zoom * 1.2)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = maxf(0.06, zoom / 1.2)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			Game.waypoint = from_screen(e.position)
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			Game.waypoint = null
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
+		_drag = e.pressed
+	if e is InputEventMouseMotion and _drag:
+		pan -= e.relative / zoom
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if full:
+		var d := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		pan += d * delta * 260.0 / zoom
+		if Input.is_action_just_pressed("interact"):
+			Game.waypoint = pan
+		if Input.is_action_just_pressed("sprint"):
+			zoom = 0.06 if zoom > 0.3 else zoom * 1.8
+	queue_redraw()
+
+func _draw() -> void:
+	if world == null or world.player == null:
+		return
+	var p3: Vector3 = world.player.global_position
+	var me := Vector2(p3.x, p3.z)
+	var centre := pan if full else me
+	var rot: float = 0.0 if full else world.player.cam_yaw
+	var font := ThemeDB.fallback_font
+	var T := func(p: Vector2) -> Vector2: return _to_screen(p, centre, rot)
+	var poly := func(r: Rect2) -> PackedVector2Array:
+		return PackedVector2Array([T.call(r.position), T.call(Vector2(r.end.x, r.position.y)), T.call(r.end), T.call(Vector2(r.position.x, r.end.y))])
+	if full:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.06, 0.09, 0.97))
+		draw_colored_polygon(poly.call(Rect2(-MapData.HALF, -MapData.HALF, MapData.HALF * 2, MapData.HALF * 2)), Color(0.24, 0.26, 0.17))
+	else:
+		draw_circle(size * 0.5, size.x * 0.5, Color(0.2, 0.22, 0.15, 0.92))
+	var H := MapData.HALF
+	draw_colored_polygon(poly.call(Rect2(-500, -2200, 2900, 3700)), Color(0.55, 0.45, 0.28, 0.8 if full else 0.5))
+	draw_colored_polygon(poly.call(Rect2(-H, MapData.COAST_Z, H * 2, H - MapData.COAST_Z)), Color(0.12, 0.28, 0.44))
+	draw_circle(T.call(MapData.LAKE_C), MapData.LAKE_R * 0.82 * zoom, Color(0.12, 0.28, 0.44))
+	for d in MapData.DISTRICTS:
+		var t: Dictionary = Game.territories.get(d.id, {})
+		var col := Color(0.42, 0.42, 0.46)
+		if not t.is_empty():
+			col = Color(Game.factions[t.owner].color).darkened(0.2)
+		draw_colored_polygon(poly.call(d.rect), Color(col, 0.75))
+		var pts: PackedVector2Array = poly.call(d.rect)
+		pts.append(pts[0])
+		draw_polyline(pts, Color(0, 0, 0, 0.6), 1.5)
+	for line in MapData.HIGHWAYS:
+		for i in line.size() - 1:
+			draw_line(T.call(line[i]), T.call(line[i + 1]), Color(0.85, 0.83, 0.75), maxf(2.0, 16.0 * zoom))
+	if not full or zoom > 0.25:
+		var b := MapData.BLOCK
+		var rng := size.x / zoom * 0.75
+		for d in MapData.DISTRICTS:
+			var r: Rect2 = d.rect
+			if not r.grow(rng).has_point(centre):
+				continue
+			var x := r.position.x
+			while x <= r.end.x:
+				draw_line(T.call(Vector2(x, r.position.y)), T.call(Vector2(x, r.end.y)), Color(0.75, 0.74, 0.7, 0.8), maxf(1.0, 12.0 * zoom))
+				x += b
+			var z := r.position.y
+			while z <= r.end.y:
+				draw_line(T.call(Vector2(r.position.x, z)), T.call(Vector2(r.end.x, z)), Color(0.75, 0.74, 0.7, 0.8), maxf(1.0, 12.0 * zoom))
+				z += b
+	# GPS route along the street grid
+	var goal = world.gps_goal()
+	if goal != null:
+		var path: PackedVector2Array = world.gps_path(me, goal)
+		for i in path.size() - 1:
+			draw_line(T.call(path[i]), T.call(path[i + 1]), Color(1.0, 0.35, 0.9, 0.95), 3.0)
+	if world.wanted.level > 0:
+		draw_circle(T.call(Vector2(world.wanted.last_seen.x, world.wanted.last_seen.z)), Wanted.SEARCH_RADIUS * zoom, Color(1.0, 0.15, 0.1, 0.18))
+	var icon := func(p: Vector2, text: String, col: Color) -> void:
+		var s: Vector2 = T.call(p)
+		if not full:
+			var off := s - size * 0.5
+			if off.length() > size.x * 0.5 - 9.0:
+				s = size * 0.5 + off.normalized() * (size.x * 0.5 - 9.0)
+		draw_circle(s, 8.0, Color(0, 0, 0, 0.85))
+		draw_string(font, s + Vector2(-4.5, 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+	for pl in MapData.PLACES:
+		if Game.flags.has("seen_" + pl.id):
+			if full or me.distance_to(pl.pos) < 130.0:
+				icon.call(pl.pos, pl.icon, Color(1, 0.9, 0.5))
+				if full and zoom > 0.14:
+					draw_string(font, T.call(pl.pos) + Vector2(11, 5), pl.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	var m = world.missions.marker
+	if m != null:
+		icon.call(Vector2(m.x, m.z), "!", Color(1.0, 0.85, 0.1))
+	elif Game.mission_active == "":
+		var n: Dictionary = world.missions.next_available()
+		if not n.is_empty():
+			icon.call(MapData.place(n.start).pos, "S" if n.giver == "sean" else "J", Color(0.4, 1.0, 0.6))
+	if world.activities.marker != null:
+		var am: Vector3 = world.activities.marker
+		icon.call(Vector2(am.x, am.z), "*", Color(0.3, 0.9, 1.0))
+	if Game.waypoint != null:
+		icon.call(Game.waypoint, "W", Color(1.0, 0.4, 0.9))
+	if world.territory.active != "":
+		var bp: Vector3 = world.territory.banner_pos(world.territory.active)
+		icon.call(Vector2(bp.x, bp.z), "X", Color(1.0, 0.2, 0.2))
+	for u in world.wanted.units:
+		if is_instance_valid(u):
+			draw_circle(T.call(Vector2(u.global_position.x, u.global_position.z)), 3.0, Color(0.3, 0.5, 1.0))
+	if full:
+		var seen := {}
+		for d in MapData.DISTRICTS:
+			if not seen.has(d.city):
+				seen[d.city] = d.rect
+			else:
+				seen[d.city] = seen[d.city].merge(d.rect)
+		for c in seen:
+			var s: Vector2 = T.call(Vector2(seen[c].get_center().x, seen[c].position.y))
+			draw_string(font, s + Vector2(-60, -8), c.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.85, 0.4))
+		draw_arc(size * 0.5, 9.0, 0, TAU, 16, Color(1, 1, 1, 0.5), 1.0)
+		draw_string(font, Vector2(16, size.y - 16), "Wheel: zoom   Middle-drag / move keys: pan   Click or Interact: waypoint   Right click: clear   M: close",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+	# player arrow
+	var s: Vector2 = T.call(me)
+	var yaw: float = world.player.rotation.y if not world.player.in_vehicle() else world.player.vehicle.rotation.y
+	var a: float = -yaw + rot
+	var tri := PackedVector2Array([s + Vector2(0, -9).rotated(a), s + Vector2(6, 7).rotated(a), s + Vector2(-6, 7).rotated(a)])
+	draw_colored_polygon(tri, Color.WHITE)
+	if not full:
+		draw_arc(size * 0.5, size.x * 0.5 - 1.0, 0, TAU, 48, Color(0.95, 0.75, 0.25), 3.0)
+		var north := Vector2(0, -1).rotated(rot) * (size.x * 0.5 - 10.0)
+		draw_string(font, size * 0.5 + north + Vector2(-5, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)

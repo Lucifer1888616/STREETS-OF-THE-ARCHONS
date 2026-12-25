@@ -1,0 +1,172 @@
+class_name Hud
+extends CanvasLayer
+## Early-2000s style heads-up display, dialogue box and prompts.
+
+var world: Node
+var root: Control
+var minimap: MapView
+var overlay: Control      # bars, text
+var messages: Array = []  # [text, ttl]
+var prompt := ""
+var subtitle := ""
+var subtitle_t := 0.0
+var dialogue: Array = []
+var _done := Callable()
+var _zone := ""
+var _zone_t := 0.0
+
+const GOLD := Color(0.98, 0.78, 0.25)
+
+func _ready() -> void:
+	layer = 5
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.draw.connect(_draw_overlay)
+	root.add_child(overlay)
+	minimap = MapView.new()
+	minimap.world = world
+	minimap.zoom = 0.6
+	minimap.clip_contents = false
+	root.add_child(minimap)
+	Game.message.connect(push)
+	Game.dialogue_requested.connect(say_lines)
+
+func push(text: String) -> void:
+	if text == "":
+		return
+	messages.append([text, 6.0])
+	if messages.size() > 5:
+		messages.pop_front()
+
+func say_lines(lines: Array, done: Callable) -> void:
+	dialogue = lines.duplicate()
+	_done = done
+	world.player.frozen = true
+
+func in_dialogue() -> bool:
+	return not dialogue.is_empty()
+
+func advance_dialogue() -> void:
+	if dialogue.is_empty():
+		return
+	dialogue.pop_front()
+	if dialogue.is_empty():
+		world.player.frozen = false
+		var cb := _done
+		_done = Callable()
+		if cb.is_valid():
+			cb.call()
+
+func radio_line(text: String) -> void:
+	subtitle = text
+	subtitle_t = 7.0
+
+func _process(delta: float) -> void:
+	for m in messages:
+		m[1] -= delta
+	messages = messages.filter(func(m): return m[1] > 0.0)
+	subtitle_t -= delta
+	_zone_t -= delta
+	if world.player != null:
+		var p: Vector3 = world.player.global_position
+		var z := MapData.region_name(p.x, p.z)
+		if z != _zone:
+			_zone = z
+			_zone_t = 4.0
+	var sc := Settings.ui_scale
+	var side := 190.0 * sc
+	var vs := overlay.size
+	minimap.size = Vector2(side, side)
+	minimap.position = Vector2(20, vs.y - side - 20)
+	overlay.queue_redraw()
+
+func _text(pos: Vector2, text: String, px: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	var f := ThemeDB.fallback_font
+	overlay.draw_string_outline(f, pos, text, align, width, px, maxi(4, px / 4), Color(0, 0, 0, 0.9))
+	overlay.draw_string(f, pos, text, align, width, px, col)
+
+func _bar(pos: Vector2, w: float, v: float, col: Color) -> void:
+	overlay.draw_rect(Rect2(pos - Vector2(2, 2), Vector2(w + 4, 14)), Color(0, 0, 0, 0.85))
+	overlay.draw_rect(Rect2(pos, Vector2(w * clampf(v, 0, 1), 10)), col)
+
+## A watching eye inside a triangle: the VIGIL symbol.
+func _vigil(c: Vector2, r: float, on: bool) -> void:
+	var col := Color(0.95, 0.25, 0.2) if on else Color(1, 1, 1, 0.22)
+	var tri := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.75), c + Vector2(-r, r * 0.75), c + Vector2(0, -r)])
+	if on:
+		overlay.draw_polyline(tri, Color.BLACK, 5.0)
+	overlay.draw_polyline(tri, col, 2.5)
+	overlay.draw_circle(c + Vector2(0, r * 0.2), r * 0.26, col)
+
+func _draw_overlay() -> void:
+	if world == null or world.player == null:
+		return
+	var s := overlay.size
+	var sc := Settings.ui_scale
+	var p: Player = world.player
+	var rx := s.x - 260.0 * sc
+	var fs := func(v: float) -> int: return int(v * sc)
+	# clock, money, bars, weapon
+	var hh := int(Game.clock)
+	var mm := int((Game.clock - hh) * 60.0)
+	_text(Vector2(rx, 40 * sc), "%02d:%02d" % [hh, mm], fs.call(30), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
+	_text(Vector2(rx, 72 * sc), "$%08d" % Game.money, fs.call(30), Color(0.45, 0.9, 0.45), HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
+	_bar(Vector2(rx + 40 * sc, 84 * sc), 200 * sc, Game.health / Game.max_health(), Color(0.85, 0.15, 0.15))
+	if Game.armor > 0:
+		_bar(Vector2(rx + 40 * sc, 100 * sc), 200 * sc, Game.armor / 100.0, Color(0.85, 0.85, 0.9))
+	_bar(Vector2(rx + 40 * sc, 116 * sc), 200 * sc, (p.breath if p.swimming else p.stamina) / 100.0, Color(0.3, 0.6, 1.0) if p.swimming else Color(0.3, 0.8, 0.45))
+	var wname: String = Game.weapons[Game.weapon]
+	_text(Vector2(rx, 150 * sc), ("PISTOL  %d" % Game.ammo) if wname == "pistol" else "FISTS", fs.call(20), GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
+	for i in 6:
+		_vigil(Vector2(rx + (55 + i * 36) * sc, 180 * sc), 13 * sc, i < world.wanted.level)
+	_text(Vector2(rx, 212 * sc), "Rep %d   Turf %d   Discern %d" % [int(Game.stats.reputation), Game.owned_count("brotherhood"), int(Game.stats.discernment)],
+		fs.call(15), Color(0.8, 1.0, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
+	# objective and messages
+	var obj: String = world.activities.objective()
+	if obj == "":
+		obj = world.missions.objective()
+	if world.territory.active != "":
+		obj = "Contest: wave %d. Defeat them, or press Interact to negotiate." % world.territory.wave
+	if obj != "":
+		_text(Vector2(20, 34 * sc), obj, fs.call(19), GOLD)
+	var y := 66.0 * sc
+	for m in messages:
+		_text(Vector2(20, y), m[0], fs.call(16), Color(1, 1, 1, minf(1.0, m[1])))
+		y += 24.0 * sc
+	if _zone_t > 0:
+		_text(Vector2(s.x - 520, s.y - 34), _zone, fs.call(32), Color(0.95, 0.9, 0.75, minf(1.0, _zone_t)), HORIZONTAL_ALIGNMENT_RIGHT, 500)
+	if p.vehicle != null:
+		var v: Vehicle = p.vehicle
+		_text(Vector2(s.x - 280, s.y - 76), "%d km/h" % int(absf(v.speed) * 3.6), fs.call(34), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 260)
+		_text(Vector2(s.x - 420, s.y - 112), v.spec.name, fs.call(18), GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 400)
+		_bar(Vector2(s.x - 180, s.y - 66), 160, v.health / 100.0, Color(0.9, 0.7, 0.2))
+		var st: String = "Radio off" if Audio.station < 0 else Game.radio[Audio.station].name
+		_text(Vector2(0, 28), st, fs.call(17), Color(0.7, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	if subtitle_t > 0:
+		_text(Vector2(s.x * 0.2, s.y - 150), subtitle, fs.call(17), Color(0.75, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER, s.x * 0.6)
+	if prompt != "" and dialogue.is_empty():
+		_text(Vector2(0, s.y * 0.68), prompt, fs.call(20), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	if p.lock != null and is_instance_valid(p.lock):
+		var wp: Vector3 = p.lock.global_position + Vector3(0, 1.2, 0)
+		if not p.cam.is_position_behind(wp):
+			var sp := p.cam.unproject_position(wp)
+			overlay.draw_arc(sp, 22, 0, TAU, 4, Color(1.0, 0.3, 0.2), 3.0)
+	if Input.is_action_pressed("aim") and not p.in_vehicle():
+		var c := s * 0.5
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			overlay.draw_line(c + d * 6, c + d * 15, Color.WHITE, 2.0)
+	if not dialogue.is_empty():
+		var box := Rect2(s.x * 0.14, s.y - 190, s.x * 0.72, 150)
+		overlay.draw_rect(box, Color(0.02, 0.07, 0.05, 0.93))
+		overlay.draw_rect(box, GOLD, false, 3.0)
+		var line: Array = dialogue[0]
+		if line[0] != "":
+			_text(box.position + Vector2(20, 32), line[0], fs.call(22), GOLD)
+		var f := ThemeDB.fallback_font
+		overlay.draw_multiline_string(f, box.position + Vector2(20, 62), line[1], HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 40, fs.call(19), 4, Color.WHITE)
+		_text(box.position + Vector2(box.size.x - 200, box.size.y - 12), "[Interact] continue", fs.call(13), Color(0.7, 0.7, 0.7))

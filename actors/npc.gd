@@ -1,0 +1,172 @@
+class_name NPC
+extends CharacterBody3D
+## Pedestrians, gang members, police, companions and named characters.
+
+var fig: Humanoid
+var kind := "civilian"    # civilian, vendor, pilgrim, musician, worker, tourist, alien, gang, police, ally, story
+var faction := ""
+var health := 60.0
+var state := "walk"       # walk, idle, flee, fight, follow, down
+var target: Node3D
+var home := Vector3.ZERO
+var loop: Array = []      # patrol points
+var loop_i := 0
+var speed := 1.4
+var cooldown := 0.0
+var down_time := 0.0
+var armed := false
+var damage := 7.0
+var mission_tag := ""
+var label_name := ""
+var lines: Array = []
+var world: Node
+
+signal knocked_out(who: NPC)
+
+func setup(w: Node, look: Dictionary, k: String, f := "") -> void:
+	world = w
+	kind = k
+	faction = f
+	collision_layer = 4
+	collision_mask = 1 | 8
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.75
+	cs.shape = cap
+	cs.position.y = 0.88
+	add_child(cs)
+	fig = Humanoid.new()
+	add_child(fig)
+	fig.dress(look)
+
+func name_tag(text: String, col := Color(1.0, 0.85, 0.35)) -> void:
+	label_name = text
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 40
+	l.outline_size = 12
+	l.pixel_size = 0.006
+	l.modulate = col
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position.y = 2.25
+	l.visibility_range_end = 25.0
+	add_child(l)
+
+func alive() -> bool:
+	return state != "down"
+
+func engage(t: Node3D) -> void:
+	if state == "down":
+		return
+	target = t
+	state = "fight"
+
+func hurt(amount: float, from: Node3D) -> void:
+	if state == "down" or kind == "story":
+		return
+	health -= amount
+	if health <= 0.0:
+		state = "down"
+		down_time = 0.0
+		collision_layer = 0
+		knocked_out.emit(self)
+		return
+	if kind in ["gang", "police", "ally"] and from != null:
+		engage(from)
+		if kind == "gang":
+			world.alert_gang(faction, global_position, from)
+	else:
+		state = "flee"
+		target = from
+
+func _physics_process(delta: float) -> void:
+	if world == null:
+		return
+	cooldown = maxf(0.0, cooldown - delta)
+	var want := Vector3.ZERO
+	var mode := "walk"
+	match state:
+		"down":
+			down_time += delta
+			mode = "down"
+			if down_time > 20.0 and mission_tag == "":
+				queue_free()
+				return
+		"walk":
+			if loop.is_empty():
+				state = "idle"
+			else:
+				var to: Vector3 = loop[loop_i] - global_position
+				to.y = 0
+				if to.length() < 1.0:
+					loop_i = (loop_i + 1) % loop.size()
+				want = to.normalized() * speed
+		"idle":
+			pass
+		"flee":
+			if target == null or not is_instance_valid(target) or global_position.distance_to(target.global_position) > 45.0:
+				state = "walk"
+			else:
+				var away := global_position - target.global_position
+				away.y = 0
+				want = away.normalized() * 5.0
+		"follow":
+			var p: Node3D = world.player
+			var foe: NPC = world.nearest_hostile(global_position, 12.0)
+			if foe != null and not p.in_vehicle():
+				engage(foe)
+			var to := p.global_position - global_position
+			if to.length() > 40.0 or (p.in_vehicle() and to.length() > 5.0):
+				global_position = p.global_position + Vector3(1.5, 0.5, 1.5)
+			to.y = 0
+			if to.length() > 3.0:
+				want = to.normalized() * (6.5 if to.length() > 8.0 else 3.0)
+			visible = not p.in_vehicle()
+		"fight":
+			if target == null or not is_instance_valid(target) or (target is NPC and not target.alive()):
+				state = "follow" if kind == "ally" else ("walk" if not loop.is_empty() else "idle")
+				target = null
+			else:
+				var to := target.global_position - global_position
+				to.y = 0
+				var dist := to.length()
+				var reach := 16.0 if armed else 1.5
+				if dist > 60.0:
+					target = null
+				elif dist > reach:
+					want = to.normalized() * (4.6 if kind != "police" else 5.6)
+				else:
+					rotation.y = atan2(-to.x, -to.z)
+					mode = "aim" if armed else "walk"
+					if cooldown <= 0.0:
+						_strike(dist)
+	velocity.x = want.x
+	velocity.z = want.z
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
+	if state != "down":
+		if want.length() > 0.1:
+			rotation.y = lerp_angle(rotation.y, atan2(-want.x, -want.z), minf(1.0, delta * 8.0))
+		move_and_slide()
+		# never fall through terrain that has not streamed in yet
+		var ground := MapData.height(global_position.x, global_position.z)
+		if global_position.y < ground - 0.5:
+			global_position.y = ground
+			velocity.y = 0
+	fig.gun.visible = armed and state == "fight"
+	fig.animate(delta, Vector2(want.x, want.z).length(), mode)
+
+func _strike(dist: float) -> void:
+	if target == null:
+		return
+	if armed:
+		cooldown = randf_range(1.0, 1.7)
+		Audio.sfx("shot", -8.0)
+		world.tracer(global_position + Vector3(0, 1.4, 0), target.global_position + Vector3(0, 1.2, 0))
+		if randf() < clampf(0.75 - dist * 0.025, 0.15, 0.75):
+			world.damage(target, damage, self)
+	else:
+		cooldown = 0.9
+		fig.punch()
+		Audio.sfx("punch", -6.0)
+		world.damage(target, damage, self)

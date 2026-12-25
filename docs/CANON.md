@@ -1,0 +1,34 @@
+# Canon notes
+
+## Sources read
+Targeted reading and search of the three Pleiadian Wars volumes (about 2,100 pages): front matter,
+licence, contents, the Earth chapters (91-100), appendices and key terms. **Not a cover-to-cover reading.**
+
+No Monad-Logos Framework documents and no Min-Hapi sources were supplied. The volumes summarise
+the Framework but never mention Min-Hapi, Sir Jacob or Master Sean. Everything about those three
+comes from the design brief plus new writing. Please check it against your sources.
+
+## Canon used
+| Canon | In the game |
+|---|---|
+| Five Wardens of the Enclosure, incl. VIGIL-9 (observation) | VIGIL is the watch behind the wanted system |
+| Vaelith Aranor's sanctuary; the Hidden Commonwealth | Sanctuary of Vaelith in the north; "Open Horizon" broadcasts |
+| "We ask neither worship nor submission" (First Speaker) | Spoken at the sanctuary and in m6 |
+| Earth "never collectively agreed" to the Enclosure; protection became control | m6, Min-Hapi's lines |
+| Kharzathi / Amphibinoids of Mars | Serpent sponsors; the alloy in m4 |
+| Commonwealth without a throne; no permanent authority | Manuscripts, temple teachings |
+
+## Reconciliations to confirm
+- **Timing.** Canon breaks the Terrestrial Veil after an orbital battle (ch. 99-100). The game is set
+  in 2004, before that, as a street-level front.
+- **"Saturnian Covenant".** Canon has the Saturnian Machine Dominion and, separately, the Martian
+  Covenant of the Six Faces. Proposal: the Violet Crown are a Terran cell serving both.
+- **Amphibinoids are not all enemies** (canon has a Liberation Front). Chapters III and VII should
+  include a Kharzathi dissident.
+- **Monad.** The volumes' author's note calls it a centre of individualised experience; ch. 77 and the
+  brief stress no eternal self. The writing follows the latter without denying the former.
+- **Moshe Reed** is the books' author; here the name is the protagonist, as the brief asks.
+
+## New inventions
+Gang leaders Cassius Vane, Madame Ysolde Marant and Juno Okafor; all place names inside the cities
+beyond those in the brief; radio stations; manuscripts; Chapter I dialogue.

@@ -1,0 +1,567 @@
+extends Node
+## Headless play tests:  godot --headless --fixed-fps 60 res://tests/test.tscn
+
+var main: Node
+var fails := 0
+var passes := 0
+
+func check(cond: bool, label: String) -> void:
+	if cond:
+		passes += 1
+		print("  ok   ", label)
+	else:
+		fails += 1
+		print("  FAIL ", label)
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func hold(action: String, seconds: float) -> void:
+	Input.action_press(action)
+	await frames(int(seconds * 60))
+	Input.action_release(action)
+
+func flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+func skip_dialogue() -> void:
+	for i in 40:
+		if not main.hud.in_dialogue():
+			return
+		main.hud.advance_dialogue()
+		await frames(1)
+
+func quiet() -> void:
+	# remove ambient actors so scripted checks are deterministic
+	main.population.max_peds = 0
+	main.population.max_traffic = 0
+	main.population.max_parked = 0
+	# entries may already be freed: calling into a freed object crashes release builds
+	for n in main.population.peds:
+		if is_instance_valid(n):
+			n.queue_free()
+	for v in main.population.cars:
+		if is_instance_valid(v) and v != main.player.vehicle:
+			v.queue_free()
+	await frames(20)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	seed(1234)
+	main = load("res://main.tscn").instantiate()
+	main.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(main)
+	await frames(5)
+	await test_data()
+	main.menus.close()
+	main.new_game()
+	await frames(60)
+	await test_world()
+	await test_living_world()
+	await test_precinct()
+	await test_on_foot()
+	await test_vehicles()
+	await test_wanted()
+	await test_campaign()
+	await test_systems()
+	await test_extras()
+	print("\n%d passed, %d failed" % [passes, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+func test_data() -> void:
+	print("data")
+	check(Game.vehicles.size() >= 60, "%d vehicle definitions" % Game.vehicles.size())
+	var ids := {}
+	for v in Game.vehicles:
+		ids[v.id] = true
+	check(ids.size() == Game.vehicles.size(), "vehicle ids are unique")
+	for f in Game.factions.values():
+		for id in f.vehicles:
+			check(ids.has(id), "faction vehicle exists: " + id)
+	for m in Game.missions:
+		check(not MapData.place(m.start).is_empty(), "mission start exists: " + m.id)
+		for s in m.steps:
+			if s.has("at"):
+				check(not MapData.place(s.at).is_empty(), "%s step location %s" % [m.id, s.at])
+			if s.has("vehicle") and s.type == "enter_vehicle":
+				check(ids.has(s.vehicle), "%s step vehicle %s" % [m.id, s.vehicle])
+	var statue := MinHapi.new()
+	add_child(statue)
+	await frames(1)
+	check(statue.arms.size() == 7, "Min-Hapi has exactly seven arms")
+	statue.queue_free()
+
+func test_world() -> void:
+	print("world")
+	check(main.streamer.chunks.size() > 30, "%d chunks streamed around the start" % main.streamer.chunks.size())
+	check(MapData.HALF * 2.0 == 10000.0, "map is 10 x 10 km")
+	var p: Player = main.player
+	check(p.global_position.y > -0.5 and p.global_position.y < 1.0 and p.is_on_floor(), "player stands on the ground")
+	for spot in [Vector3(2976, 0, -2760), Vector3(-2496, 0, -2400), Vector3(400, 0, 200), Vector3(0, 0, -4180)]:
+		var q: Vector3 = spot
+		q.y = MapData.height(q.x, q.z) + 2.0
+		main._place_player(q)
+		await frames(90)
+		check(p.global_position.y > MapData.height(q.x, q.z) - 1.0 and p.global_position.y < MapData.height(q.x, q.z) + 14.0,
+			"ground holds at %s" % MapData.region_name(q.x, q.z))
+	main._place_player(Vector3(-1040, 0.3, 3040))
+	await frames(30)
+	check(main.streamer.chunks.size() < 120, "old chunks are unloaded (%d live)" % main.streamer.chunks.size())
+
+func test_living_world() -> void:
+	print("living world")
+	await frames(900)
+	check(main.population.peds.size() >= 8, "%d pedestrians present" % main.population.peds.size())
+	var traffic: Array = main.population.cars.filter(func(v): return is_instance_valid(v) and v.driver == "ai")
+	check(traffic.size() >= 3, "%d traffic vehicles present" % traffic.size())
+	var before := {}
+	for v in traffic:
+		before[v] = v.global_position
+	await frames(600)
+	var moved := 0
+	var tracked := 0
+	for v in before:
+		if is_instance_valid(v) and v.driver == "ai":
+			tracked += 1
+			if flat(v.global_position, before[v]) > 8.0:
+				moved += 1
+	check(moved >= maxi(1, tracked / 2), "traffic moves (%d of %d)" % [moved, tracked])
+	var h := Game.clock
+	await frames(120)
+	check(Game.clock > h, "clock advances")
+	Game.clock = 23.0
+	main.sky.apply()
+	check(SkyCycle.night_factor() == 1.0, "night turns on lit windows")
+	Game.clock = 10.0
+
+func test_precinct() -> void:
+	print("temple precinct")
+	main._place_player(Vector3(-960, 0.3, 2620))
+	await frames(1800)
+	var intruders := 0
+	for v in main.population.cars:
+		if is_instance_valid(v) and v.driver != "player" and MapData.road_closed(v.global_position.x, v.global_position.z):
+			intruders += 1
+	check(intruders == 0, "no traffic inside the temple precinct")
+
+func test_on_foot() -> void:
+	print("on foot")
+	await quiet()
+	var p: Player = main.player
+	main._place_player(Vector3(-1056, 0.3, 3050))  # middle of a north-south road
+	p.cam_yaw = 0.0
+	await frames(30)
+	var a := p.global_position
+	await hold("move_forward", 2.0)
+	check(flat(a, p.global_position) > 6.0, "walking (%.1f m)" % flat(a, p.global_position))
+	a = p.global_position
+	Input.action_press("sprint")
+	await hold("move_forward", 2.0)
+	Input.action_release("sprint")
+	check(flat(a, p.global_position) > 11.0, "sprinting is faster (%.1f m)" % flat(a, p.global_position))
+	var y := p.global_position.y
+	Input.action_press("jump")
+	await frames(12)
+	Input.action_release("jump")
+	check(p.global_position.y > y + 0.5, "jumping")
+	await frames(90)
+	main._place_player(Vector3(-200, -1.0, 4500))
+	await frames(120)
+	check(p.swimming, "swimming in the ocean")
+	await hold("crouch", 1.5)
+	check(p.global_position.y < MapData.WATER_Y - 2.0, "diving")
+	await frames(200)
+	var n: NPC = main.population.spawn_npc(Vector3(-1056, 0.3, 3000), "civilian")
+	main._place_player(Vector3(-1056, 0.3, 3001.4))
+	p.rotation.y = 0.0
+	p.cam_yaw = 0.0
+	await frames(10)
+	for i in 8:
+		p.cooldown = 0.0
+		p.attack(false)
+		await frames(2)
+	check(not n.alive(), "melee knocks a target down")
+	Game.weapons = ["fists", "pistol"]
+	Game.weapon = 1
+	Game.ammo = 10
+	var t: NPC = main.population.spawn_npc(Vector3(-1056, 0.3, 2990), "gang", "serpents")
+	await frames(10)
+	var hp := t.health
+	p.lock = t
+	p.cooldown = 0.0
+	p.attack(true)
+	await frames(2)
+	check(t.health < hp and Game.ammo == 9, "pistol hits and uses ammunition")
+	p.lock = null
+	Game.weapon = 0
+	Game.health = Game.max_health()
+	main.wanted.reset()
+
+func test_vehicles() -> void:
+	print("vehicles")
+	await quiet()
+	var built := 0
+	for spec in Game.vehicles:
+		var v: Vehicle = main.population.spawn_vehicle(spec.id, Vector3(-1056, 30, 3000), 0.0)
+		if v.body_root.get_child_count() > 0:
+			built += 1
+		v.free()
+	check(built == Game.vehicles.size(), "all %d vehicle models build" % built)
+	main.population.cars.clear()
+	var p: Player = main.player
+	for id in ["grove_regal", "ankh_650", "grove_bmx", "amenti_transit", "skiff_mk_i"]:
+		main._place_player(Vector3(-1056, 0.3, 3060))
+		await frames(20)
+		var v: Vehicle = main.population.spawn_vehicle(id, Vector3(-1056, 0.3, 3050), 0.0)
+		await frames(20)
+		main.enter_vehicle(v)
+		var a := v.global_position
+		await hold("move_forward", 3.0)
+		check(flat(a, v.global_position) > 10.0, "%s drives (%.0f m)" % [id, flat(a, v.global_position)])
+		main.exit_vehicle()
+		check(p.vehicle == null and p.fig.visible, id + " can be left")
+		v.queue_free()
+		await frames(5)
+	for id in ["kestrel_scout", "vaelith_skiff", "falcon_trainer"]:
+		var start := Vector3(400, MapData.height(400, 200) + 1.0, 200) if id != "falcon_trainer" else Vector3(-960, 0.3, 3440)
+		if id == "falcon_trainer":
+			start = Vector3(1690, 0.3, 1835)
+		main._place_player(start + Vector3(4, 0, 0))
+		await frames(30)
+		var v: Vehicle = main.population.spawn_vehicle(id, start, 0.0)
+		await frames(20)
+		main.enter_vehicle(v)
+		var y := v.global_position.y
+		Input.action_press("move_forward")
+		await frames(200)
+		Input.action_press("jump")
+		await frames(100)
+		Input.action_release("jump")
+		Input.action_release("move_forward")
+		check(v.global_position.y > y + 6.0, "%s flies (climbed %.0f m)" % [id, v.global_position.y - y])
+		p.vehicle = null
+		p.get_node("Shape").disabled = false
+		p.fig.visible = true
+		v.queue_free()
+		await frames(5)
+	main._place_player(Vector3(-200, -0.5, 4300))
+	var boat: Vehicle = main.population.spawn_vehicle("sun_runner", Vector3(-200, -0.8, 4400), PI)
+	await frames(30)
+	main.enter_vehicle(boat)
+	var a := boat.global_position
+	await hold("move_forward", 3.0)
+	check(flat(a, boat.global_position) > 15.0, "boat sails (%.0f m)" % flat(a, boat.global_position))
+	main.exit_vehicle()
+	boat.hurt(500.0)
+	check(boat.wrecked, "vehicles can be destroyed")
+	boat.queue_free()
+	Game.health = Game.max_health()
+	main.wanted.reset()
+	await frames(5)
+
+func test_wanted() -> void:
+	print("wanted")
+	await quiet()
+	main._place_player(Vector3(-1056, 0.3, 3040))
+	await frames(20)
+	main.crime("assault", main.player.global_position, 0.6)
+	check(main.wanted.level == 0, "unwitnessed crime is not reported")
+	main.crime("gunfire", main.player.global_position, 0.6)
+	check(main.wanted.level == 1, "gunfire raises level 1")
+	main.wanted.report(main.player.global_position, 20.0, true)
+	check(main.wanted.level == 6, "six levels maximum")
+	await frames(400)
+	check(main.wanted.units.size() > 0, "%d officers dispatched" % main.wanted.units.size())
+	main.wanted.reset()
+	main.wanted.report(main.player.global_position, 0.6, true)
+	main._place_player(Vector3(400, 1.0, 200))
+	for i in 3600:
+		await get_tree().physics_frame
+		Game.health = Game.max_health()
+		if main.wanted.level == 0:
+			break
+	check(main.wanted.level == 0, "leaving the search zone loses the watch")
+
+func _goto(pos: Vector3) -> void:
+	if main.player.vehicle != null:
+		var v: Vehicle = main.player.vehicle
+		v.global_position = pos + Vector3(0, 0.4, 0)
+		v.speed = 0.0
+		main.streamer.load_all_now(pos)
+	else:
+		main._place_player(pos + Vector3(0, 0.3, 0))
+	await frames(20)
+
+func test_campaign() -> void:
+	print("chapter I")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	# m1
+	main._position_givers()
+	await _goto(main.givers.jacob.global_position + Vector3(1.0, -0.3, 1.0))
+	main.interact()
+	check(Game.mission_active == "m1", "m1 starts from Sir Jacob")
+	await skip_dialogue()
+	await frames(10)
+	var regal: Vehicle = null
+	for v in main.population.cars:
+		if v.has_meta("mission"):
+			regal = v
+	check(regal != null, "m1 provides the lowrider")
+	await _goto(regal.global_position + Vector3(-2.0, 0, 0))
+	main.toggle_vehicle()
+	await frames(5)
+	check(p.vehicle == regal, "enter the lowrider")
+	await _goto(ms.marker)
+	await skip_dialogue()
+	check(Game.missions_done.has("m1"), "m1 complete")
+	main.exit_vehicle()
+	# m2
+	check(ms.start("m2"), "m2 starts")
+	await skip_dialogue()
+	await _goto(ms.marker + Vector3(0, 0, 3))
+	main.interact()
+	await skip_dialogue()
+	check(main.menus.current == "choice", "m2 offers a choice")
+	main.menus.close()
+	ms._chosen(2)
+	await skip_dialogue()
+	check(Game.missions_done.has("m2") and Game.stats.discernment > 20.0, "m2 complete, discernment grows")
+	# m3
+	ms.start("m3")
+	await skip_dialogue()
+	await frames(10)
+	var van: Vehicle = null
+	for v in main.population.cars:
+		if is_instance_valid(v) and v.spec.id == "temple_kitchen_van":
+			van = v
+	await _goto(van.global_position + Vector3(-2.2, 0, 0))
+	main.enter_vehicle(van)
+	await frames(10)
+	await _goto(ms.marker)
+	await _goto(ms.marker)
+	await frames(10)
+	check(Game.missions_done.has("m3"), "m3 complete")
+	main.exit_vehicle()
+	# m4 (nonlethal route)
+	ms.start("m4")
+	await skip_dialogue()
+	await _goto(ms.marker)
+	check(ms.negotiate(), "m4 guards can be negotiated with")
+	await frames(5)
+	if ms.step.type == "collect":
+		await _goto(ms.marker)
+	check(ms.step.type == "goto", "crate collected")
+	await _goto(ms.marker)
+	await skip_dialogue()
+	check(Game.missions_done.has("m4"), "m4 complete")
+	# m5
+	ms.start("m5")
+	await skip_dialogue()
+	await _goto(ms.marker)
+	await frames(10)
+	check(main.territory.active == "emerald_grove", "m5 starts the turf contest")
+	for w in 4:
+		for n in main.territory.enemies:
+			if is_instance_valid(n) and n.alive():
+				n.hurt(999.0, p)
+		Game.health = Game.max_health()
+		await frames(10)
+	await skip_dialogue()
+	check(Game.territories.emerald_grove.owner == "brotherhood", "Emerald Grove is reclaimed")
+	check(Game.missions_done.has("m5"), "m5 complete")
+	check(Game.daily_income() >= 80, "territory pays income")
+	# m6
+	ms.start("m6")
+	await skip_dialogue()
+	await _goto(ms.marker + Vector3(0, 0, 3))
+	Game.clock = 12.0
+	main.sky.apply()
+	main.interact()
+	check(Game.mission_active == "m6", "m6 waits for nightfall")
+	Game.clock = 21.0
+	main.interact()
+	await skip_dialogue()
+	check(Game.missions_done.size() == 6, "Chapter I finished (%d/6)" % Game.missions_done.size())
+
+func test_systems() -> void:
+	print("systems")
+	Game.money = 5000
+	Game.owned_businesses = ["kitchen"]
+	var money := Game.money
+	Game.clock = 23.9
+	Game.advance_time(0.5)
+	check(Game.money > money, "daily income arrives at midnight")
+	main.player.global_position = Vector3(-1040, 0.3, 3032)
+	Game.player_pos = main.player.global_position
+	check(Game.save_game(9), "save")
+	var snapshot := JSON.stringify(Game.territories)
+	Game.new_game()
+	check(Game.territories.emerald_grove.owner == "serpents", "new game resets turf")
+	check(Game.load_game(9), "load")
+	check(Game.missions_done.size() == 6 and JSON.stringify(Game.territories).length() == snapshot.length()
+		and Game.territories.emerald_grove.owner == "brotherhood", "save round trip keeps campaign and turf")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH % 9))
+	await quiet()
+	main._place_player(Vector3(-1056, 0.3, 3224))
+	var v: Vehicle = main.population.spawn_vehicle("falcon_rs", Vector3(-1056, 0.3, 3224), 0.0)
+	await frames(10)
+	main.enter_vehicle(v)
+	Game.money = 500
+	check(main.activities.start_race(), "street race starts")
+	for i in Activities.RACE.size():
+		await _goto(Vector3(Activities.RACE[i].x, 0.3, Activities.RACE[i].y))
+	check(main.activities.kind == "" and Game.money >= 700, "street race can be won")
+	check(main.activities.start_job("taxi"), "taxi job starts")
+	for i in 2:
+		await _goto(main.activities.marker)
+		await frames(10)
+	check(main.activities.kind == "", "taxi fare delivered")
+	main.exit_vehicle()
+	# every menu builds
+	for screen in [main.menus.title, main.menus.pause_menu, main.menus.stats, main.menus.factions, main.menus.archive,
+			main.home_menu, main.temple_menu, main.gym_menu, main.diner_menu, main.kitchen_menu, main.clothes_menu,
+			main.arms_menu, main.taxi_menu, main.vaelith_menu]:
+		screen.call()
+		await get_tree().process_frame
+	check(main.menus.is_open(), "all menu screens open")
+	main.menus.close()
+	main.open_map()
+	await get_tree().process_frame
+	check(main.map_layer.visible, "world map opens")
+	main.map_layer.visible = false
+	get_tree().paused = false
+	var st := Audio.compose(Game.radio[0])
+	check(st.data.size() > 100000, "radio station synthesises audio")
+
+func test_extras() -> void:
+	print("extras")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	main._place_player(Vector3(-1056, 0.3, 3050))
+	await frames(20)
+	p.cam_yaw = 0.0
+	# recruitment
+	var ally: NPC = main.population.spawn_npc(p.global_position + Vector3(0, 0, -2.5), "gang", "brotherhood")
+	await frames(5)
+	main.recruit()
+	check(ally.kind == "ally" and ally.state == "follow", "recruit a companion")
+	var a := p.global_position
+	await hold("move_forward", 3.0)
+	await frames(120)
+	check(flat(ally.global_position, p.global_position) < 6.0, "companion follows")
+	p.cam_yaw = PI
+	await frames(2)
+	main.recruit()
+	check(ally.kind == "gang", "dismiss a companion")
+	# lock-on
+	var foe: NPC = main.population.spawn_npc(p.global_position + Vector3(0, 0, -6), "gang", "serpents")
+	p.cam_yaw = 0.0
+	await frames(3)
+	p.lock = main.nearest_target(p.global_position, p.forward(), 25.0)
+	check(p.lock == foe, "lock-on picks the target ahead")
+	p.lock = null
+	foe.queue_free()
+	await frames(3)
+	# defence and negotiation
+	Game.set_turf("lotus_boulevard", "brotherhood")
+	check(main.territory.start("lotus_boulevard", "defend"), "rival counter-attack starts")
+	Game.money = 1000
+	Game.stats.charisma = 40.0
+	check(main.territory.parley() and Game.territories.lotus_boulevard.owner == "brotherhood", "negotiated ceasefire keeps the district")
+	main.territory.start("lotus_boulevard", "defend")
+	main.territory.abort()
+	check(Game.territories.lotus_boulevard.owner == "serpents", "abandoning a defence loses the district")
+	# law
+	Game.money = 500
+	Game.ammo = 5
+	main.busted()
+	check(Game.money == 350 and Game.ammo == 0, "detention costs bail and ammunition")
+	main.damage(p, 999.0, null)
+	check(Game.health == Game.max_health(), "knock-out returns you home healed")
+	# economy, clothes, stats
+	Game.money = 5000
+	main.diner_menu()
+	for b in main.menus.box.get_children():
+		if b is Button and b.text.begins_with("Buy the business"):
+			b.pressed.emit()
+	check(Game.owned_businesses.has("diner") and Game.money == 3500, "buy a business")
+	main.clothes_menu()
+	for b in main.menus.box.get_children():
+		if b is Button and b.text.begins_with("Ceremonial linen"):
+			b.pressed.emit()
+			break
+	check(Game.outfit == "linen", "buy and wear clothing")
+	var strength: float = Game.stats.strength
+	main.gym_menu()
+	for b in main.menus.box.get_children():
+		if b is Button and b.text.begins_with("Weights"):
+			b.pressed.emit()
+			break
+	check(Game.stats.strength > strength, "gym training raises strength")
+	main.menus.close()
+	# manuscript
+	var m: Dictionary = Game.manuscripts[0]
+	main._place_player(Vector3(m.pos[0], 0.5, m.pos[1]))
+	await frames(20)
+	check(Game.found_manuscripts.has(m.id), "collect a sacred manuscript")
+	# garage, hydraulics, fishing, delivery
+	main._place_player(Vector3(-848, 0.3, 3036))
+	var v: Vehicle = main.population.spawn_vehicle("grove_regal", Vector3(-848, 0.3, 3040), PI * 0.5)
+	await frames(20)
+	main.enter_vehicle(v)
+	Input.action_press("hydraulics")
+	await frames(8)
+	Input.action_release("hydraulics")
+	check(v.hop > 0.0, "lowrider hydraulics hop")
+	main.garage_menu()
+	for b in main.menus.box.get_children():
+		if b is Button and b.text.begins_with("Store this"):
+			b.pressed.emit()
+			break
+	await frames(5)
+	check(Game.garage.size() == 1 and not p.in_vehicle(), "store a vehicle")
+	main.garage_collect()
+	for b in main.menus.box.get_children():
+		if b is Button and b.text.begins_with("Take out"):
+			b.pressed.emit()
+			break
+	check(Game.garage.is_empty() and main.population.cars.any(func(c): return is_instance_valid(c) and c.spec.id == "grove_regal"), "take a vehicle out")
+	main.menus.close()
+	await quiet()
+	main._place_player(Vector3(-200, 0.3, 4090))
+	await frames(10)
+	check(main.activities.start_fishing(), "cast a line")
+	main.activities.fish_t = -0.1
+	Game.money = 0
+	main.activities.strike()
+	check(Game.money > 0, "land a catch")
+	var van: Vehicle = main.population.spawn_vehicle("harbor_van", Vector3(-1056, 0.3, 3050), 0.0)
+	main._place_player(Vector3(-1052, 0.3, 3050))
+	await frames(10)
+	main.enter_vehicle(van)
+	check(main.activities.start_job("delivery"), "delivery job starts")
+	for i in 2:
+		await _goto(main.activities.marker)
+		await frames(10)
+	check(main.activities.kind == "", "parcel delivered")
+	main.exit_vehicle()
+	# options
+	Settings.crt = true
+	Settings.changed.emit()
+	check(main.crt_rect.visible, "CRT filter toggles")
+	Settings.crt = false
+	Settings.changed.emit()
+	var keys := Settings.custom_keys.duplicate()
+	Settings.remap("jump", KEY_V)
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_V
+	ev.pressed = true
+	check(InputMap.event_is_action(ev, "jump"), "keys can be remapped")
+	Settings.custom_keys = keys
+	Settings.setup_input()
+	Settings.save_settings()
