@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.1: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.2: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -38,4 +38,5 @@ You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to beg
     godot --headless --fixed-fps 60 res://tests/test.tscn          # play tests
     godot --headless --fixed-fps 60 res://tests/soak.tscn -- 1     # random play, seed 1
     xvfb-run godot --rendering-driver opengl3 res://tests/shots.tscn -- /tmp/shots
+    xvfb-run godot --rendering-driver opengl3 res://tests/poses.tscn -- /tmp/shots
     godot --headless --export-release Linux      # or Windows

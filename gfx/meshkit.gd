@@ -84,6 +84,73 @@ func prism(mat: Material, base: Vector3, r0: float, r1: float, h: float, sides :
 		if r1 > 0.01:
 			tri(mat, base + Vector3(0, h, 0), p3, p2)
 
+## Flat-shaded quad painted with one vertex colour (same winding rule as quad()).
+func cquad(mat: Material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+	quad(mat, a, b, c, d, Vector2.ONE, col, col)
+
+## Box in vertex colour, optionally rotated.
+func cbox(mat: Material, centre: Vector3, size: Vector3, col: Color, basis := Basis()) -> void:
+	var h := size * 0.5
+	var p := func(x: float, y: float, z: float) -> Vector3:
+		return centre + basis * Vector3(x * h.x, y * h.y, z * h.z)
+	for s in [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]:
+		cquad(mat, p.call(s[0], -1, s[1]), p.call(s[2], -1, s[3]), p.call(s[2], 1, s[3]), p.call(s[0], 1, s[1]), col)
+	cquad(mat, p.call(-1, 1, 1), p.call(1, 1, 1), p.call(1, 1, -1), p.call(-1, 1, -1), col)
+	cquad(mat, p.call(-1, -1, -1), p.call(1, -1, -1), p.call(1, -1, 1), p.call(-1, -1, 1), col.darkened(0.35))
+
+## Round bar between two points.
+func tube(mat: Material, a: Vector3, b: Vector3, r: float, col: Color, sides := 6) -> void:
+	var axis := (b - a).normalized()
+	var u := axis.cross(Vector3.RIGHT if absf(axis.x) < 0.9 else Vector3.UP).normalized()
+	var v := axis.cross(u)
+	for i in sides:
+		var d0 := u * cos(TAU * i / sides) + v * sin(TAU * i / sides)
+		var d1 := u * cos(TAU * (i + 1) / sides) + v * sin(TAU * (i + 1) / sides)
+		cquad(mat, a + d0 * r, a + d1 * r, b + d1 * r, b + d0 * r, col)
+
+## Smooth surface of revolution-like rings. Each ring: [centre, rx, rz, colour]. Bottom to top.
+func loft(mat: Material, rings: Array, sides := 8, cap_top := true, cap_bottom := false, offset := Transform3D()) -> void:
+	var st := _tool(mat)
+	var point := func(k: int, i: int) -> Array:
+		var r: Array = rings[k]
+		var a := TAU * (i % sides) / sides
+		var p: Vector3 = r[0] + Vector3(cos(a) * r[1], 0, sin(a) * r[2])
+		var n := Vector3(cos(a) / maxf(r[1], 0.001), 0, sin(a) / maxf(r[2], 0.001)).normalized()
+		var lo: Array = rings[maxi(k - 1, 0)]
+		var hi: Array = rings[mini(k + 1, rings.size() - 1)]
+		var dy: float = hi[0].y - lo[0].y
+		if absf(dy) > 0.001:
+			n.y = ((lo[1] + lo[2]) - (hi[1] + hi[2])) * 0.5 / dy
+		return [offset * p, (offset.basis * n).normalized(), r[3]]
+	var emit := func(v: Array) -> void:
+		st.set_normal(v[1])
+		st.set_uv(Vector2.ZERO)
+		st.set_color(v[2])
+		st.add_vertex(v[0])
+	for k in rings.size() - 1:
+		for i in sides:
+			var bl: Array = point.call(k, i + 1)
+			var br: Array = point.call(k, i)
+			var tr: Array = point.call(k + 1, i)
+			var tl: Array = point.call(k + 1, i + 1)
+			for v in [bl, tr, br, bl, tl, tr]:
+				emit.call(v)
+	for end in [[cap_top, rings.size() - 1, Vector3.UP], [cap_bottom, 0, Vector3.DOWN]]:
+		if not end[0]:
+			continue
+		var r: Array = rings[end[1]]
+		var n: Vector3 = (offset.basis * end[2]).normalized()
+		for i in sides:
+			var a: Vector3 = point.call(end[1], i)[0]
+			var b: Vector3 = point.call(end[1], i + 1)[0]
+			var tri := [offset * (r[0] as Vector3), a, b] if end[2] == Vector3.UP else [offset * (r[0] as Vector3), b, a]
+			for p in tri:
+				emit.call([p, n, r[3]])
+
+## Flat card with explicit 0..1 texture coordinates: a, b at v=1 and c, d at v=0.
+func card(mat: Material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col := Color.WHITE) -> void:
+	quad(mat, a, b, c, d, Vector2.ONE, col, col)
+
 func build() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for m: Material in _st:

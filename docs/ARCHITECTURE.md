@@ -3,7 +3,7 @@
 - `data/`     factions, vehicles, missions, manuscripts, radio (JSON).
 - `world/`    MapData (districts, roads, places, height), Chunk, Streamer, Landmarks, SkyCycle.
 - `gfx/`      procedural textures, batched mesh builder, shaders.
-- `actors/`   Humanoid rig, Player, NPC, MinHapi.  `vehicles/`  Vehicle physics and models.
+- `actors/`   Humanoid (skinned mesh and skeleton), Player, NPC, MinHapi.  `vehicles/`  Vehicle physics (vehicle.gd) and meshes (vehicle_mesh.gd).
 - `systems/`  Population, Wanted, Territory, Missions, Activities.
 - `ui/`       Hud, MapView, Menus.  `main.gd` wires it together.
 

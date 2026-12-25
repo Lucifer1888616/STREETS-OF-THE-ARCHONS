@@ -4,7 +4,7 @@ extends Node3D
 
 var env: Environment
 var sun: DirectionalLight3D
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: ShaderMaterial
 var rain: CPUParticles3D
 const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
 
@@ -21,9 +21,15 @@ const KEYS := [
 ]
 
 func _ready() -> void:
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sun_angle_max = 8.0
-	sky_mat.sky_curve = 0.12
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://gfx/shaders/sky.gdshader")
+	var noise := FastNoiseLite.new()
+	noise.seed = 2004
+	noise.frequency = 0.018
+	noise.fractal_octaves = 4
+	var img := noise.get_seamless_image(256, 256)
+	img.generate_mipmaps()
+	sky_mat.set_shader_parameter("clouds", ImageTexture.create_from_image(img))
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -87,10 +93,6 @@ func apply() -> void:
 	var grey := Color(0.42, 0.45, 0.5) * clampf(hor.get_luminance() * 1.6, 0.15, 1.0)
 	top = top.lerp(grey, overcast)
 	hor = hor.lerp(grey, overcast)
-	sky_mat.sky_top_color = top
-	sky_mat.sky_horizon_color = hor
-	sky_mat.ground_horizon_color = hor
-	sky_mat.ground_bottom_color = hor.darkened(0.4)
 	sun.light_color = a[3].lerp(b[3], t)
 	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - overcast * 0.5)
 	env.ambient_light_color = a[5].lerp(b[5], t)
@@ -99,6 +101,14 @@ func apply() -> void:
 	var day_t := fposmod(h - 6.0, 12.0) / 12.0
 	sun.rotation = Vector3(-deg_to_rad(12.0 + sin(day_t * PI) * 55.0), deg_to_rad(-90.0 + day_t * 180.0), 0)
 	var far: int = Streamer.FAR[Settings.draw_distance]
+	var dark := night_factor()
+	var sm := sky_mat
+	sm.set_shader_parameter("top_color", top)
+	sm.set_shader_parameter("horizon_color", hor)
+	sm.set_shader_parameter("sun_dir", sun.global_transform.basis.z)
+	sm.set_shader_parameter("sun_color", sun.light_color)
+	sm.set_shader_parameter("night", dark)
+	sm.set_shader_parameter("cloud_cover", {"rain": 0.85, "haze": 0.6}.get(Game.weather, 0.42))
 	env.fog_light_color = hor
 	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0
 	env.fog_depth_end = far * MapData.CHUNK * (0.95 - overcast * 0.4)

@@ -26,6 +26,82 @@ func view(pos: Vector3, yaw: float, pitch: float, clock: float) -> void:
 	await frames(50)
 	main.hud.messages.clear()
 
+## Characters and vehicles lined up close to the camera.
+func showroom() -> void:
+	await view(Vector3(-1056, 0.3, 3120), 0.0, -0.1, 15.0)
+	main.population.max_peds = 0
+	main.population.max_traffic = 0
+	main.population.max_parked = 0
+	for n in main.population.peds:
+		if is_instance_valid(n):
+			n.queue_free()
+	for c in main.population.cars:
+		if is_instance_valid(c):
+			c.queue_free()
+	await frames(5)
+	main.player.visible = false
+	main.player.set_physics_process(false)
+	main.hud.visible = false
+	var cam: Camera3D = main.player.cam
+	var looks := [["gang", "brotherhood"], ["gang", "serpents"], ["gang", "crown"], ["gang", "locusts"], ["pilgrim", ""], ["police", ""], ["alien", ""], ["civilian", ""]]
+	var people := []
+	for i in looks.size():
+		var n: NPC = main.population.spawn_npc(Vector3(-1060.2 + i * 1.2, 0.05, 3100), looks[i][0], looks[i][1])
+		n.state = "idle"
+		n.rotation.y = PI + (i - 3.5) * 0.05
+		for c in n.get_children():
+			if c is Label3D:
+				c.visible = false
+		people.append(n)
+	cam.global_position = Vector3(-1056, 1.6, 3106.2)
+	cam.global_transform.basis = Basis(Vector3.RIGHT, -0.1)
+	await frames(20)
+	await shot("09_people")
+	cam.global_position = Vector3(-1059.6, 1.7, 3102.0)
+	await shot("10_faces")
+	for n in people:
+		n.queue_free()
+	var line := [["grove_regal", -5.0, 3098.0], ["serpent_gt", -1.8, 3096.0], ["violet_ray", 1.8, 3096.0], ["ashland_pickup", 5.4, 3098.0],
+		["ankh_650", -2.0, 3101.5], ["harbor_van", -5.5, 3089.0], ["amenti_transit", 5.0, 3084.0], ["vigil_patrol", 0.0, 3090.0]]
+	var shown := []
+	for d in line:
+		var col := Color.from_hsv(fposmod(d[1] * 0.13, 1.0), 0.7, 0.7)
+		if d[0] == "grove_regal":
+			col = Color(0.04, 0.5, 0.27)
+		var veh: Vehicle = main.population.spawn_vehicle(d[0], Vector3(-1056 + d[1], 0.2, d[2]), PI * 0.8 if d[1] < 0 else PI * 1.2, col)
+		shown.append(veh)
+	cam.global_position = Vector3(-1056, 3.0, 3108)
+	cam.global_transform.basis = Basis(Vector3.RIGHT, -0.19)
+	await frames(30)
+	await shot("11_vehicles")
+	cam.global_position = Vector3(-1061.5, 1.7, 3103.5)
+	cam.global_transform.basis = Basis(Vector3.UP, -0.1) * Basis(Vector3.RIGHT, -0.16)
+	await shot("12_lowrider_close")
+	for veh in shown:
+		veh.queue_free()
+	await frames(3)
+	var craft := []
+	for d in [["kestrel_scout", -8.0, 3092.0], ["dune_duster", 3.0, 3088.0], ["sun_runner", -2.5, 3100.0], ["vaelith_skiff", 5.5, 3099.0], ["skiff_mk_i", -7.0, 3101.0]]:
+		var veh: Vehicle = main.population.spawn_vehicle(d[0], Vector3(-1056 + d[1], 0.2, d[2]), PI * 0.75, Color(0.7, 0.75, 0.82) if d[0] == "vaelith_skiff" else Color(0.75, 0.2, 0.15))
+		craft.append(veh)
+	cam.global_position = Vector3(-1056, 4.6, 3112)
+	cam.global_transform.basis = Basis(Vector3.RIGHT, -0.25)
+	await frames(30)
+	await shot("13_craft")
+	for veh in craft:
+		veh.queue_free()
+	await frames(3)
+	Game.clock = 22.0
+	main.sky.apply()
+	cam.global_position = Vector3(-1056, 5.0, 3108)
+	cam.global_transform.basis = Basis(Vector3.RIGHT, -0.32)
+	await shot("14_night_street")
+	Game.clock = 15.0
+	main.sky.apply()
+	main.player.visible = true
+	main.player.set_physics_process(true)
+	main.hud.visible = true
+
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -70,6 +146,7 @@ func _ready() -> void:
 	await frames(30)
 	await shot("07_driving")
 	main.exit_vehicle()
+	await showroom()
 	main.open_map()
 	main.full_map.pan = Vector2.ZERO
 	main.full_map.zoom = 0.068
