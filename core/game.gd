@@ -8,7 +8,7 @@ signal story_event(id: String)
 
 const SAVE_PATH := "user://save_%d.json"
 const STATS := ["strength", "stamina", "driving", "motorcycling", "flying", "swimming",
-	"combat", "charisma", "reputation", "discernment"]
+	"combat", "charisma", "reputation", "discernment", "muscle", "fat"]
 
 var factions: Dictionary = {}
 var vehicles: Array = []
@@ -36,6 +36,7 @@ var found_manuscripts: Array = []
 var territories := {}     # id -> {owner, influence}
 var relations := {}       # faction -> -100..100 toward the Brotherhood
 var owned_businesses: Array = []
+var skill := {}          # weapon id -> 0..100
 var garage: Array = []    # [{id, color}]
 var player_pos := Vector3.ZERO
 var waypoint = null       # Vector2 or null
@@ -80,6 +81,7 @@ func new_game() -> void:
 	flags = {}
 	found_manuscripts = []
 	owned_businesses = []
+	skill = {}
 	garage = []
 	waypoint = null
 	relations = {"serpents": -50.0, "crown": -30.0, "locusts": -15.0}
@@ -101,6 +103,18 @@ func give(id: String, rounds := 0) -> void:
 
 func rounds(id: String) -> int:
 	return int(ammo.get(id, 0))
+
+const LEVELS := ["ROOKIE", "GUNNER", "MARKSMAN"]
+
+func skill_level(id: String) -> int:
+	var v: float = skill.get(id, 0.0)
+	return 2 if v >= 75.0 else (1 if v >= 35.0 else 0)
+
+func practise(id: String, amount: float) -> void:
+	var before := skill_level(id)
+	skill[id] = minf(100.0, float(skill.get(id, 0.0)) + amount)
+	if skill_level(id) > before:
+		say("%s skill: %s" % [Arsenal.get_def(id).name.capitalize(), LEVELS[skill_level(id)].capitalize()])
 
 func current_weapon() -> String:
 	return weapons[clampi(weapon, 0, weapons.size() - 1)]
@@ -160,7 +174,7 @@ func to_dict() -> Dictionary:
 		"ammo": ammo, "outfit": outfit, "owned_outfits": owned_outfits,
 		"missions_done": missions_done, "mission_active": mission_active,
 		"flags": flags, "found_manuscripts": found_manuscripts, "territories": territories,
-		"relations": relations, "owned_businesses": owned_businesses, "garage": garage,
+		"relations": relations, "owned_businesses": owned_businesses, "garage": garage, "skill": skill,
 		"pos": [player_pos.x, player_pos.y, player_pos.z],
 	}
 
@@ -168,7 +182,7 @@ func from_dict(d: Dictionary) -> void:
 	new_game()
 	for k in ["money", "health", "armor", "clock", "day", "weather", "weapons", "weapon",
 			"outfit", "owned_outfits", "missions_done", "mission_active", "flags",
-			"found_manuscripts", "owned_businesses", "garage"]:
+			"found_manuscripts", "owned_businesses", "garage", "skill"]:
 		if d.has(k):
 			set(k, d[k])
 	for k in ["money", "day", "weapon"]:

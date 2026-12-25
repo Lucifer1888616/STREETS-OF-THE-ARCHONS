@@ -30,6 +30,7 @@ comes from the design brief plus new writing. Please check it against your sourc
 - **Moshe Reed** is the books' author; here the name is the protagonist, as the brief asks.
 
 ## New inventions
+Phone calls (data/calls.json), rival sigils and the casino.
 All 26 landmarks, their names and discovery notes (world/wonders.gd, world/mapdata.gd).
 Gang leaders Cassius Vane, Madame Ysolde Marant and Juno Okafor; all place names inside the cities
 beyond those in the brief; radio stations; manuscripts; Chapter I dialogue.

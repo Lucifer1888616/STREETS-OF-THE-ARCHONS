@@ -1,4 +1,12 @@
-# Progress (version 0.7)
+# Progress (version 0.8)
+
+## New in 0.8 (tested by the `signature` group)
+- Mod garage with nitrous, wheels, spoiler, underglow and hydraulics, kept in storage.
+- Lowrider bounce contest and bench press mini-games.
+- Muscle and fat that change the player's build and sprint; weapon skill levels.
+- Parachute from aircraft, incoming phone calls, blackjack and slots, rammed traffic is shoved.
+- **Fixed:** since 0.6, high-speed crashes could go undetected (no damage, shake or thrown rider).
+
 
 ## New in 0.7: feel and things to do (tested by the `feel` group)
 - Walking to a car door and climbing in, on foot carjacking, bailing out at speed.
@@ -19,7 +27,7 @@
 - Respray booths clear the wanted level. Mission, FALLEN, DETAINED and stunt banners.
 
 Not yet: swimming combat, aircraft weapons, vehicle flipping, two-handed aiming poses,
-firefighter work, phone calls, eating and fitness effects, traffic collisions between AI cars.
+firefighter work, dual wielding, property interiors, traffic collisions between AI cars.
 How it *feels* still needs a human playthrough: handling, weapon damage and prices are untuned.
 
 ## New in 0.5: car detail

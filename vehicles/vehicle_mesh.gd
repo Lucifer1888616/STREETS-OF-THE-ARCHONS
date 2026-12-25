@@ -297,9 +297,22 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 					clear = false
 			k.cbox(matte, _flat(x, (belt + (sill if clear else wr * 2.2)) * 0.5, dz), Vector3(0.012, maxf(0.1, belt - (sill if clear else wr * 2.2) - 0.08), 0.018), col.darkened(0.6))
 			k.cbox(matte, _flat(side * (side_x + 0.008), belt - 0.07, dz + 0.3), Vector3(0.02, 0.035, 0.13), CHROME)
+	# garage extras
+	if v.mods.get("spoiler", false):
+		for x in [-w * 0.3, w * 0.3]:
+			k.cbox(matte, _flat(x, belt + 0.14, back - 0.2), Vector3(0.07, 0.3, 0.14), DARK)
+		k.cbox(paint, _flat(0, belt + 0.31, back - 0.18), Vector3(w * 0.98, 0.05, 0.34), col, Basis(Vector3.RIGHT, -0.1))
+	if v.mods.has("neon"):
+		var tube_col := Color(v.mods.neon)
+		for x in [-hw * 0.9, hw * 0.9]:
+			k.cbox(glow, _flat(x, sill - 0.05, 0), Vector3(0.07, 0.07, l * 0.45), tube_col)
+		k.cbox(glow, _flat(0, sill - 0.05, back - 0.35), Vector3(w * 0.7, 0.07, 0.07), tube_col)
+		var pool := Mats.neon_pool(tube_col)
+		k.card(pool, _flat(-w * 1.5, 0.06, l * 0.75), _flat(w * 1.5, 0.06, l * 0.75), _flat(w * 1.5, 0.06, -l * 0.75), _flat(-w * 1.5, 0.06, -l * 0.75))
 	# wheels
 	if not hover:
 		var style := "lowrider" if shape == "lowrider" else ("sport" if shape in ["sports", "muscle"] else ("heavy" if heavy else "plain"))
+		style = v.mods.get("wheels", style)
 		var width := 0.34 if heavy or shape == "muscle" else 0.26
 		for z: float in axles:
 			for x in [-hw + 0.1, hw - 0.1]:

@@ -141,6 +141,9 @@ func _draw_overlay() -> void:
 	_bar(Vector2(rx + 40 * sc, 116 * sc), 200 * sc, (p.breath if p.swimming else p.stamina) / 100.0, Color(0.3, 0.6, 1.0) if p.swimming else Color(0.3, 0.8, 0.45))
 	var wname: String = Game.weapons[Game.weapon]
 	var wd := Arsenal.get_def(wname)
+	if not wd.get("melee", false):
+		for i in Game.skill_level(wname) + 1:
+			overlay.draw_circle(Vector2(rx + (44 + i * 13) * sc, 144 * sc), 4.5 * sc, GOLD)
 	_text(Vector2(rx, 150 * sc), wd.name if wd.get("melee", false) else "%s  %d" % [wd.name, Game.rounds(wname)], fs.call(20), GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
 	for i in 6:
 		_vigil(Vector2(rx + (55 + i * 36) * sc, 180 * sc), 13 * sc, i < world.wanted.level)
@@ -181,6 +184,16 @@ func _draw_overlay() -> void:
 			var tri := PackedVector2Array([sp + Vector2(-13, -20), sp + Vector2(13, -20), sp])
 			overlay.draw_colored_polygon(tri, col)
 			overlay.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color.BLACK, 2.0)
+	var ph: Dictionary = world.phone.active
+	if not ph.is_empty():
+		var card := Rect2(s.x - 250 * sc, s.y * 0.4, 230 * sc, 66 * sc)
+		var buzz := sin(world.phone.t * 40.0) * 3.0 if world.phone.line < 0 else 0.0
+		card.position.x += buzz
+		overlay.draw_rect(card, Color(0.02, 0.07, 0.05, 0.92))
+		overlay.draw_rect(card, GOLD, false, 2.0)
+		_text(card.position + Vector2(12, 24 * sc), "INCOMING CALL" if world.phone.line < 0 else "ON THE PHONE", fs.call(13), GOLD)
+		_text(card.position + Vector2(12, 50 * sc), ph.caller, fs.call(20), Color.WHITE)
+	_draw_minigame(s, sc, fs)
 	var si: float = world.sigils.progress
 	if si > 0.0:
 		_bar(Vector2(s.x * 0.5 - 90, s.y * 0.62), 180, si, Color(0.3, 0.9, 0.5))
@@ -220,3 +233,25 @@ func _draw_overlay() -> void:
 		var f := ThemeDB.fallback_font
 		overlay.draw_multiline_string(f, box.position + Vector2(20, 62), line[1], HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 40, fs.call(19), 4, Color.WHITE)
 		_text(box.position + Vector2(box.size.x - 200, box.size.y - 12), "[Interact] continue", fs.call(13), Color(0.7, 0.7, 0.7))
+
+const ARROW_NAMES := ["UP", "DOWN", "LEFT", "RIGHT"]
+
+func _draw_minigame(s: Vector2, sc: float, fs: Callable) -> void:
+	var g: Minigames = world.minigames
+	if g.kind == "lowrider":
+		var line := s.y * 0.66
+		var cx := s.x * 0.5
+		overlay.draw_rect(Rect2(cx - 170 * sc, s.y * 0.16, 340 * sc, line - s.y * 0.16 + 40), Color(0, 0, 0, 0.5))
+		overlay.draw_line(Vector2(cx - 170 * sc, line), Vector2(cx + 170 * sc, line), GOLD, 4.0)
+		for n in g.notes:
+			var y: float = line - (n[0] - g.t) * 190.0 * sc
+			if y < s.y * 0.18 or y > line + 30 or n[2] == 1:
+				continue
+			var x: float = cx + (n[1] - 1.5) * 80.0 * sc
+			overlay.draw_circle(Vector2(x, y), 28 * sc, Color(0.85, 0.3, 0.25) if n[2] < 0 else Color(0.1, 0.5, 0.3))
+			_text(Vector2(x - 40 * sc, y + 6), ARROW_NAMES[n[1]], fs.call(15), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 80 * sc)
+		_text(Vector2(0, s.y * 0.13), "%d / %d" % [g.score, g.notes.size()], fs.call(28), GOLD, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	elif g.kind == "bench":
+		_text(Vector2(0, s.y * 0.3), "%d reps    %ds" % [g.reps, int(Minigames.PRESS_TIME - g.t) + 1], fs.call(30), GOLD, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+		_bar(Vector2(s.x * 0.5 - 150, s.y * 0.34), 300, g.effort, Color(0.95, 0.6, 0.2))
+		_text(Vector2(0, s.y * 0.4), "LEFT  -  RIGHT", fs.call(18), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s.x)

@@ -70,6 +70,7 @@ func _ready() -> void:
 	await test_car_detail()
 	await test_action()
 	await test_feel()
+	await test_signature()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -1046,4 +1047,176 @@ func test_feel() -> void:
 		if Game.health < Game.max_health():
 			break
 	check(crew != null and Game.health < Game.max_health(), "a rival crew can shoot you from their car")
+	await _clear()
+
+func _menu_press(prefix: String) -> bool:
+	for b in main.menus.box.get_children():
+		if b is Button and b.text.begins_with(prefix):
+			b.pressed.emit()
+			return true
+	return false
+
+func test_signature() -> void:
+	print("signature")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	var road := Vector3(-1056, 0.3, 3100)
+	main._place_player(road + Vector3(-4, 0, 0))
+	await frames(20)
+	# mod garage
+	var car: Vehicle = await _car("harbor_saloon", road)
+	main.enter_vehicle(car)
+	Game.money = 5000
+	main.garage_menu()
+	check(_menu_press("Nitrous") and _menu_press("Hydraulics") and _menu_press("Rear spoiler") and _menu_press("Underglow") and _menu_press("Wheels"), "garage offers five modifications")
+	main.menus.close()
+	check(car.mods.nitro == 3 and car.has_hydraulics() and car.mods.spoiler and car.mods.has("neon") and car.mods.has("wheels") and Game.money == 3500,
+		"they are fitted and paid for")
+	await hold("move_forward", 1.0)
+	var before := car.speed
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await frames(3)
+	Input.action_release("sprint")
+	await frames(60)
+	Input.action_release("move_forward")
+	check(car.mods.nitro == 2 and car.speed > before + 12.0, "nitrous fires (%.0f to %.0f m/s)" % [before, car.speed])
+	car.speed = 0.0
+	car.velocity = Vector3.ZERO
+	await hold("hydraulics", 0.1)
+	check(car.hop > 0.0 or car.hop_v > 0.0, "a sedan with hydraulics can hop")
+	await frames(60)
+	# storage keeps the work
+	main.garage_menu()
+	_menu_press("Store this")
+	await frames(5)
+	main.garage_collect()
+	_menu_press("Take out")
+	main.menus.close()
+	await frames(5)
+	var back: Vehicle = main.population.cars.back()
+	check(back.mods.get("spoiler", false) and back.has_hydraulics(), "stored cars keep their modifications")
+	await _clear()
+	# lowrider contest
+	main._place_player(Vector3(-816, 0.3, 3190))
+	var low: Vehicle = await _car("grove_regal", Vector3(-816, 0.5, 3192))
+	main.enter_vehicle(low)
+	Game.money = 100
+	check(main.minigames.start_lowrider(), "bounce contest starts in a lowrider")
+	var hops := 0
+	for i in 1500:
+		await get_tree().physics_frame
+		for n in main.minigames.notes:
+			if n[2] == 0 and absf(n[0] - main.minigames.t) < 0.05:
+				if main.minigames.press(n[1]):
+					hops += 1
+		if main.minigames.kind == "":
+			break
+	check(hops == Minigames.LOWRIDER_BEATS and Game.money == Minigames.LOWRIDER_PRIZE and not p.frozen, "a perfect run wins the purse")
+	Game.money = 100
+	main.minigames.start_lowrider()
+	await frames(1100)
+	check(main.minigames.kind == "" and Game.money == 0 and main.hud.banner_title == "OUT-BOUNCED", "missing the beat loses the entry fee")
+	await _clear()
+	# bench press
+	main._place_player(road)
+	await frames(10)
+	Game.money = 100
+	var muscle: float = Game.stats.muscle
+	var build: float = p.look.build
+	check(main.minigames.start_bench(), "bench press starts")
+	for i in 70:
+		await hold("move_left", 0.08)
+		await frames(2)
+		await hold("move_right", 0.08)
+		await frames(2)
+		if main.minigames.kind == "":
+			break
+	check(Game.stats.muscle > muscle + 2.0 and main.minigames.kind == "", "lifting builds muscle")
+	Game.stats.muscle = 80.0
+	Game.stats.fat = 70.0
+	p.refresh_body()
+	check(p.look.build > build + 0.2, "and the body shows it")
+	Game.money = 100
+	Game.stats.fat = 10.0
+	main.diner_menu()
+	_menu_press("Feast")
+	main.menus.close()
+	check(Game.stats.fat == 16.0, "eating adds weight")
+	await _clear()
+	# weapon skill
+	Game.give("pistol", 400)
+	Game.weapon = Game.weapons.find("pistol")
+	check(Game.skill_level("pistol") == 0, "everyone starts a rookie")
+	for i in 370:
+		p.cooldown = 0.0
+		p.fire("pistol", p.global_position + Vector3(0, 3, 0), p.global_position + Vector3(0, 30, 0), [p.get_rid()])
+	check(Game.skill_level("pistol") >= 1, "practice raises the skill level")
+	await _clear()
+	# parachute
+	main._place_player(Vector3(403, 1.0, 200))
+	var heli: Vehicle = await _car("kestrel_scout", Vector3(400, MapData.height(400, 200) + 0.5, 200))
+	main.enter_vehicle(heli)
+	heli.global_position.y += 90.0
+	Game.health = Game.max_health()
+	main.exit_vehicle()
+	await frames(20)
+	check(p.falling and p.vehicle == null, "bail out of an aircraft in flight")
+	await hold("jump", 0.1)
+	await frames(20)
+	check(p.canopy != null and p.velocity.y > -12.0, "open the parachute (%.0f m/s)" % p.velocity.y)
+	for i in 2400:
+		await get_tree().physics_frame
+		if not p.falling:
+			break
+	check(not p.falling and p.canopy == null and Game.health == Game.max_health(), "and land unhurt")
+	heli.queue_free()
+	await _clear()
+	main._place_player(Vector3(403, MapData.height(403, 200) + 8.0, 200))
+	p.drop_from(Vector3.ZERO)
+	for i in 1200:
+		await get_tree().physics_frame
+		if not p.falling:
+			break
+	check(Game.health < Game.max_health(), "without it the landing hurts")
+	await _clear()
+	# phone
+	main._place_player(road)
+	await frames(10)
+	main.phone.reset()
+	Game.flags.erase("call_welcome")
+	main.phone.tick(100.0)
+	check(main.phone.active.get("id", "") == "welcome", "the phone rings")
+	await frames(200)
+	check(main.hud.subtitle.begins_with("Master Sean:") and not p.frozen, "the call plays without stopping you")
+	await frames(600)
+	check(main.phone.active.is_empty() and not main.phone.eligible(main.phone.calls[0]), "and does not ring twice")
+	for c in main.phone.calls:
+		check(c.get("after", "") == "" or not main.missions.mission(c.after).is_empty(), "call trigger exists: " + c.id)
+	# casino
+	Game.money = 1000
+	check(main.total([1, 13]) == 21 and main.total([1, 1, 9]) == 21 and main.total([10, 12, 5]) == 25, "card totals")
+	var paid := 0.0
+	for a in 5:
+		for b in 5:
+			for c in 5:
+				paid += main.slot_pay(a, b, c)
+	check(paid / 125.0 < 20.0 and paid / 125.0 > 15.0, "slots favour the house (%.1f back per $20)" % (paid / 125.0))
+	check(main.deal() and main.hand.size() == 2 and Game.money == 950, "blackjack deals")
+	main.stand()
+	check(main.hand.is_empty() and Game.money in [950, 1000, 1050], "and settles the bet")
+	main.casino_menu()
+	check(main.menus.is_open(), "casino menu opens")
+	main.menus.close()
+	# ramming traffic
+	main._place_player(road + Vector3(-4, 0, 0))
+	var mine: Vehicle = await _car("serpent_gt", road + Vector3(0, 0, 25))
+	var theirs: Vehicle = await _car("ibis_compact", road)
+	main.enter_vehicle(mine)
+	var at := theirs.global_position
+	await hold("move_forward", 2.5)
+	await frames(60)
+	check(mine.health < 100.0 and mine.speed < 15.0, "driving into something at speed is a crash (%.0f%% health)" % mine.health)
+	check(flat(at, theirs.global_position) > 1.0, "a rammed car gets shoved (%.1f m)" % flat(at, theirs.global_position))
 	await _clear()

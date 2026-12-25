@@ -13,6 +13,10 @@ var activities: Activities
 var pickups: Pickups
 var stunts: Stunts
 var sigils: Sigils
+var phone: Phone
+var minigames: Minigames
+var hand: Array = []   # blackjack: your cards
+var dealer: Array = []
 var hud: Hud
 var menus: Menus
 var full_map: MapView
@@ -53,7 +57,9 @@ func _ready() -> void:
 	pickups = Pickups.new()
 	stunts = Stunts.new()
 	sigils = Sigils.new()
-	for s in [wanted, territory, missions, activities, pickups, stunts, sigils]:
+	phone = Phone.new()
+	minigames = Minigames.new()
+	for s in [wanted, territory, missions, activities, pickups, stunts, sigils, phone, minigames]:
 		s.world = self
 		add_child(s)
 	_search = Node3D.new()
@@ -134,6 +140,11 @@ func reset_world() -> void:
 	pickups.reset()
 	stunts.reset()
 	sigils.progress = 0.0
+	phone.reset()
+	minigames.stop()
+	player.fold_chute()
+	hand.clear()
+	dealer.clear()
 	player.entering = null
 	player.roll_t = 0.0
 	player.wheel_open = false
@@ -552,7 +563,7 @@ func exit_vehicle() -> void:
 	if v == null:
 		return
 	if v.cls() in ["heli", "plane", "space"] and v.global_position.y > MapData.height(v.global_position.x, v.global_position.z) + 4.0 and not v.wrecked:
-		Game.say("Land first.")
+		_bail_from_air(v)
 		return
 	swing_door(v)
 	v.driver = ""
@@ -572,6 +583,31 @@ func exit_vehicle() -> void:
 		player.start_roll(-v.global_transform.basis.z)
 		damage(player, (bail - 10.0) * 1.2, null)
 	Audio.set_radio_on(false)
+
+## Jumping out of an aircraft: the parachute is under the seat. Space opens it.
+func _bail_from_air(v: Vehicle) -> void:
+	v.driver = ""
+	v.set_rider(false)
+	player.vehicle = null
+	player.teleport(v.global_position + v.global_transform.basis.x * -(v.spec.w * 0.5 + 2.0))
+	player.get_node("Shape").disabled = false
+	player.fig.visible = true
+	player.drop_from(Vector3(v.velocity.x, 0, v.velocity.z) * 0.5)
+	Audio.set_radio_on(false)
+	Game.say("Press %s to open the parachute." % Settings.key_name("jump"))
+
+## Rammed drivers sometimes climb out to settle it.
+func road_rage(v: Vehicle, impact: float) -> void:
+	if impact < 12.0 or v.chase != null or v.gunner != "" or randf() > 0.35:
+		return
+	var n := population.spawn_npc(v.global_position + v.global_transform.basis.x * -2.0 + Vector3(0, 0.3, 0), "civilian")
+	if not v.rider_look.is_empty():
+		n.fig.dress(v.rider_look)
+	v.driver = ""
+	v.speed = 0.0
+	v.set_rider(false)
+	n.tumble(0.4, player, true)
+	Game.say("\"Look what you did!\"")
 
 ## A door flaps open and shut as someone gets in or out.
 func swing_door(v: Vehicle) -> void:
@@ -703,8 +739,12 @@ func _find_context() -> Array:
 	var flat := Vector2(pos.x, pos.z)
 	if activities.kind == "fishing":
 		return ["Strike", activities.strike]
-	if player.entering != null:
+	if player.entering != null or player.falling or minigames.kind != "":
 		return []
+	if _near("grove_court", 30.0) and player.in_vehicle() and player.vehicle.has_hydraulics() and activities.kind == "":
+		return ["Lowrider bounce contest ($100)", func(): minigames.start_lowrider()]
+	if not player.in_vehicle() and flat.distance_to(MapData.place("amethyst").pos + Vector2(0, 14)) < 8.0:
+		return ["Enter The Amethyst", casino_menu]
 	if not player.in_vehicle() and sigils.near(pos) >= 0:
 		return ["(hold) Paint over the sigil", func(): pass]
 	if missions.step.get("type") == "meditate" and missions.marker != null and flat.distance_to(Vector2(missions.marker.x, missions.marker.z)) < 9.0 and not player.in_vehicle():
@@ -816,10 +856,85 @@ func _vision() -> void:
 			vision.queue_free()
 		vision = null)
 
+# ---- the Amethyst ----
+
+const SYMBOLS := ["LOTUS", "SCARAB", "CUBE", "SERPENT", "SEVEN"]
+
+## Three reels. Returns the winnings for one $20 pull.
+static func slot_pay(a: int, b: int, c: int) -> int:
+	if a == b and b == c:
+		return 400 if a == 4 else 150
+	return 20 if a == b or b == c or a == c else 0
+
+static func total(cards: Array) -> int:
+	var t := 0
+	var aces := 0
+	for c in cards:
+		t += mini(c, 10) if c > 1 else 11
+		aces += int(c == 1)
+	while t > 21 and aces > 0:
+		t -= 10
+		aces -= 1
+	return t
+
+func _card() -> int:
+	return randi_range(1, 13)
+
+func deal() -> bool:
+	if not hand.is_empty() or not Game.pay(50):
+		return false
+	hand = [_card(), _card()]
+	dealer = [_card()]
+	return true
+
+func hit() -> void:
+	hand.append(_card())
+	if total(hand) > 21:
+		Game.say("Bust with %d." % total(hand))
+		hand.clear()
+
+func stand() -> void:
+	while total(dealer) < 17:
+		dealer.append(_card())
+	var mine := total(hand)
+	var theirs := total(dealer)
+	if theirs > 21 or mine > theirs:
+		Game.money += 100
+		Audio.sfx("pickup")
+		Game.say("You win: %d against %d." % [mine, theirs])
+	elif mine == theirs:
+		Game.money += 50
+		Game.say("Push at %d." % mine)
+	else:
+		Game.say("The house takes it: %d against %d." % [theirs, mine])
+	hand.clear()
+
+func casino_menu() -> void:
+	menus.shop("THE AMETHYST", "Every clock is stopped. Play money of a fictional house.", func():
+		if not hand.is_empty():
+			return [["Your hand: %d    Dealer shows: %d" % [total(hand), total(dealer)], func(): pass],
+				["Take a card", hit], ["Stand", stand]]
+		return [["Blackjack ($50)", func(): deal()],
+			["Slot machine ($20)", func():
+				if Game.pay(20):
+					var r := [randi() % 5, randi() % 5, randi() % 5]
+					var won := slot_pay(r[0], r[1], r[2])
+					Game.money += won
+					Game.say("%s - %s - %s    %s" % [SYMBOLS[r[0]], SYMBOLS[r[1]], SYMBOLS[r[2]], "+$%d" % won if won > 0 else "nothing"])]])
+
 func gym_menu() -> void:
 	menus.shop("IRON ANKH GYM", "One session takes an hour.", func():
-		var train := func(stat: String): if Game.pay(25): Game.train(stat, 5.0); Game.advance_time(1.0)
-		return [["Weights: strength", train.bind("strength")], ["Roadwork: stamina", train.bind("stamina")],
+		var train := func(stat: String):
+			if Game.pay(25):
+				Game.train(stat, 5.0)
+				Game.train("muscle", 2.0)
+				Game.train("fat", -2.0)
+				Game.advance_time(1.0)
+				player.refresh_body()
+		return [["Bench press challenge ($25)", func():
+				menus.close()
+				minigames.start_bench()],
+			["Weights: strength", train.bind("strength")], ["Roadwork: stamina", train.bind("stamina")],
 			["Sparring: combat", train.bind("combat")], ["Underground bout (win $200)", func():
 				menus.close()
 				fight_club()]])
@@ -836,8 +951,16 @@ func fight_club() -> void:
 
 func diner_menu() -> void:
 	menus.shop("BLUE NILE DINER", "", func():
-		var out := [["Plate of the day ($12)", func(): if Game.pay(12): Game.health = minf(Game.max_health(), Game.health + 40)],
-			["Feast ($30)", func(): if Game.pay(30): Game.health = Game.max_health()]]
+		var out := [["Plate of the day ($12)", func():
+				if Game.pay(12):
+					Game.health = minf(Game.max_health(), Game.health + 40)
+					Game.train("fat", 2.0)
+					player.refresh_body()],
+			["Feast ($30)", func():
+				if Game.pay(30):
+					Game.health = Game.max_health()
+					Game.train("fat", 6.0)
+					player.refresh_body()]]
 		_business_entry(out, "diner")
 		return out)
 
@@ -906,9 +1029,25 @@ func garage_menu() -> void:
 					v.spec = v.spec.duplicate()
 					v.spec.turn = v.spec.turn * 1.2
 					v.spec["tuned"] = true])
+		if v.cls() == "car" and v.spec.shape not in ["hover"]:
+			out.append(["Nitrous, three shots ($500)  [%d left]" % int(v.mods.get("nitro", 0)), func():
+				if Game.pay(500):
+					v.mods["nitro"] = 3
+					Game.say("Press %s while driving to fire it." % Settings.key_name("sprint"))])
+			var wheels := ["lowrider", "sport", "plain", "heavy"]
+			var names := ["gold wire", "five-spoke", "chrome", "off-road"]
+			var at := (wheels.find(v.mods.get("wheels", "plain")) + 1) % 4
+			out.append(["Wheels: fit %s ($150)" % names[at], func(): if Game.pay(150): v.set_mod("wheels", wheels[at])])
+			if not v.mods.get("spoiler", false):
+				out.append(["Rear spoiler ($200)", func(): if Game.pay(200): v.set_mod("spoiler", true)])
+			var neon := ["35ff9a", "33c8ff", "ff37c0", "ffb020", "9a4dff"]
+			var next: String = neon[(neon.find(v.mods.get("neon", "")) + 1) % neon.size()]
+			out.append(["Underglow: change colour ($250)", func(): if Game.pay(250): v.set_mod("neon", next)])
+			if not v.has_hydraulics():
+				out.append(["Hydraulics ($400)", func(): if Game.pay(400): v.mods["hydraulics"] = true])
 		out.append(["Store this vehicle (%d/6)" % Game.garage.size(), func():
 			if Game.garage.size() < 6:
-				Game.garage.append({"id": v.spec.id, "color": v.color.to_html(false)})
+				Game.garage.append({"id": v.spec.id, "color": v.color.to_html(false), "mods": v.mods.duplicate()})
 				exit_vehicle()
 				population.cars.erase(v)
 				v.queue_free()
@@ -924,6 +1063,9 @@ func garage_collect() -> void:
 			out.append(["Take out %s" % Population.vehicle_spec(g.id).name, func():
 				var v := population.spawn_vehicle(g.id, player.global_position + Vector3(5, 0.4, 5), PI * 0.5, Color(g.color))
 				v.set_meta("mine", true)
+				for key in g.get("mods", {}):
+					v.mods[key] = g.mods[key]
+				v.repaint(v.color)
 				Game.garage.remove_at(i)
 				return false])
 		return out)
@@ -1034,6 +1176,8 @@ func _process(delta: float) -> void:
 	pickups.tick(delta)
 	stunts.tick(delta)
 	sigils.tick(delta)
+	phone.tick(delta)
+	minigames.tick(delta)
 	population.ambush_check(delta, focus)
 	_position_givers()
 	_update_signals()

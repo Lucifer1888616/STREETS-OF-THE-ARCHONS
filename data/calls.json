@@ -1,0 +1,26 @@
+[
+ {"id": "welcome", "after": "", "delay": 45, "caller": "Master Sean", "lines": [
+   "Moshe! You still answer on the first ring. Bad habit for a prophet.",
+   "Bring any car to my garage and I will make it do things the factory never meant."]},
+ {"id": "kitchen", "after": "m3", "delay": 20, "caller": "Sir Jacob", "lines": [
+   "Forty plates went out tonight.",
+   "Eat something yourself. A leader who forgets to eat starts to think he is above eating."]},
+ {"id": "crate", "after": "m4", "delay": 25, "caller": "Master Sean", "lines": [
+   "That alloy? I hit it with a hammer and it remembered its old shape.",
+   "Do not ask what I hit it with the second time."]},
+ {"id": "turf", "after": "m5", "delay": 25, "caller": "Sir Jacob", "lines": [
+   "The Serpents will try to take the corner back. When they do, decide whether you want them beaten or gone.",
+   "Those are not the same thing."]},
+ {"id": "lamp", "after": "m6", "delay": 30, "caller": "Unknown number", "lines": [
+   "This line is not secure. VIGIL has your voice on file.",
+   "There is a sanctuary in the northern mountains. The road ends before you do. Keep walking."]},
+ {"id": "sigils", "sigils": 3, "delay": 8, "caller": "Sir Jacob", "lines": [
+   "The mothers on Grove Street noticed the walls.",
+   "Paint over the mark, not the boy who painted it."]},
+ {"id": "lowrider", "after": "m2", "delay": 60, "caller": "Master Sean", "lines": [
+   "They are bouncing cars at Grove Court again.",
+   "Take something with hydraulics. Do not embarrass the Brotherhood."]},
+ {"id": "casino", "money": 1500, "delay": 10, "caller": "Madame Marant", "lines": [
+   "Mister Reed. A man with money is a man with interests.",
+   "The Amethyst keeps a table for people the Crown is watching. Come and be watched."]}
+]

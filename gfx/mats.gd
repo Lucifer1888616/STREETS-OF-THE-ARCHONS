@@ -329,3 +329,7 @@ static func textured(tex: Texture2D) -> ShaderMaterial:
 
 static func glass() -> ShaderMaterial:
 	return _shader_mat("_glass", "res://gfx/shaders/glass.gdshader")
+
+## Coloured light spilled on the road by underglow tubes.
+static func neon_pool(c: Color) -> ShaderMaterial:
+	return _shader_mat("_neon_" + c.to_html(), "res://gfx/shaders/pool.gdshader", {"colour": c, "day_level": 0.25})

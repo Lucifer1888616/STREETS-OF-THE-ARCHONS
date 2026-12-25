@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.7: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.8: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -40,6 +40,10 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 - **Fight:** hold Aim to lock on, press Jump to dodge-roll, land three punches for a finisher,
   and raise your guard by aiming with fists or bat. Parked cars are cover.
 - **Paint over** rival sigils: hold Interact beside one (24 around New Amenti).
+- **Mod garage:** drive to Sean's garage for nitrous (Shift), wheels, spoiler, underglow, hydraulics.
+- **Bounce contest:** bring a car with hydraulics to Grove Court.
+- **Skydive:** leave a helicopter or plane in mid-air, then press Jump to open the parachute.
+- **The Amethyst** casino in Crown City: blackjack and slots.
 - **Jobs:** Interact inside a VIGIL patrol car (vigilante) or the ambulance by the kitchen (medic).
 
 ## First steps

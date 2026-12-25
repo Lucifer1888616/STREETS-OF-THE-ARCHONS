@@ -23,6 +23,9 @@ var panic := 0.0
 var held := 0.0            # AI waits while someone reaches for the door
 var gunner := ""           # faction of an armed driver out looking for trouble
 var _burst := 0.0
+var mods := {}             # nitro, wheels, spoiler, neon, hydraulics
+var nitro_t := 0.0
+var shove := Vector3.ZERO  # pushed by a collision while on AI rails
 var rider_look: Dictionary = {}
 var _climb := 0.0
 var _was_grounded := true
@@ -227,6 +230,10 @@ func _physics_process(delta: float) -> void:
 	var brake := false
 	var up := 0.0
 	panic = maxf(0.0, panic - delta)
+	nitro_t = maxf(0.0, nitro_t - delta)
+	if shove.length() > 0.1:
+		move_and_collide(shove * delta)
+		shove = shove.move_toward(Vector3.ZERO, delta * 14.0)
 	if on_fire and not wrecked:
 		hurt(delta * 3.0)
 	if driver == "player" and not wrecked and Input.is_action_just_pressed("horn"):
@@ -236,7 +243,9 @@ func _physics_process(delta: float) -> void:
 		turn = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
 		brake = Input.is_action_pressed("jump")
 		up = Input.get_action_strength("jump") - Input.get_action_strength("crouch")
-		if Input.is_action_just_pressed("hydraulics") and spec.shape == "lowrider" and hop == 0.0:
+		if Input.is_action_just_pressed("sprint") and int(mods.get("nitro", 0)) > 0 and nitro_t <= 0.0:
+			fire_nitro()
+		if Input.is_action_just_pressed("hydraulics") and has_hydraulics() and hop == 0.0:
 			hop_v = 4.2
 			Game.say("")
 			world.on_hop(self)
@@ -258,6 +267,9 @@ func _physics_process(delta: float) -> void:
 func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -> void:
 	var top: float = spec.top
 	var accel: float = spec.accel
+	if nitro_t > 0.0:
+		top *= 1.45
+		accel *= 2.4
 	var kind := cls()
 	var skill: float = Game.stats.motorcycling if kind == "bike" else (Game.stats.flying if kind in ["heli", "plane", "space"] else Game.stats.driving)
 	var grip: float = spec.turn * (0.9 + skill * 0.003)
@@ -330,13 +342,17 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 					hurt(delta * 25.0)
 			elif spec.shape == "hover" and wet and p.y < MapData.WATER_Y + 0.2:
 				velocity.y = (MapData.WATER_Y + 0.3 - p.y) * 5.0
-	var before := Vector2(velocity.x, velocity.z).length()
+	var heading := Vector3(velocity.x, 0, velocity.z)
 	move_and_slide()
-	var after := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	# impact is the speed driven straight into whatever was hit
+	var impact := 0.0
+	for i in get_slide_collision_count():
+		var normal := get_slide_collision(i).get_normal()
+		if absf(normal.y) < 0.6:
+			impact = maxf(impact, -heading.dot(normal))
 	if is_on_floor():
 		_climb = get_real_velocity().y
-	if before - after > 9.0 and get_slide_collision_count() > 0:
-		var impact := before - after
+	if impact > 9.0:
 		hurt(impact * 1.2 * spec.get("fragile", 1.0))
 		speed *= 0.25
 		Audio.sfx("crash", -4.0)
@@ -346,8 +362,12 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 			var other := get_slide_collision(i).get_collider()
 			if other is Vehicle:
 				other.hurt(impact)
+				other.shove = -get_slide_collision(i).get_normal() * minf(9.0, impact * 0.5)
+				other.shove.y = 0.0
 				if other.driver == "ai" and driver == "player":
+					other.panic = 6.0
 					world.crime("reckless", global_position, 0.25)
+					world.road_rage(other, impact)
 	if global_position.y < ground - 1.0 and not wet:
 		global_position.y = ground + 0.2
 	if driver == "player" and absf(speed) > 6.0:
@@ -384,3 +404,31 @@ func _animate(delta: float) -> void:
 		bumper.rotation.z = 0.16 if battered else 0.0
 		bumper.rotation.y = 0.06 if health < 35.0 else 0.0
 	smoke.emitting = health < 45.0
+
+func has_hydraulics() -> bool:
+	return spec.shape == "lowrider" or mods.get("hydraulics", false)
+
+func fire_nitro() -> void:
+	mods["nitro"] = int(mods.nitro) - 1
+	nitro_t = 3.0
+	speed = maxf(speed, speed + 6.0 * signf(speed))
+	Audio.sfx("boom", -10.0)
+	var p := CPUParticles3D.new()
+	p.amount = 24
+	p.lifetime = 0.25
+	p.direction = Vector3.BACK
+	p.spread = 6.0
+	p.initial_velocity_min = 5.0
+	p.initial_velocity_max = 8.0
+	p.gravity = Vector3.ZERO
+	var m := BoxMesh.new()
+	m.size = Vector3(0.1, 0.1, 0.1)
+	m.material = Mats.flat(Color(0.35, 0.65, 1.0), 1.0)
+	p.mesh = m
+	p.position = Vector3(spec.w * 0.28, 0.35, spec.l * 0.5 + 0.1)
+	add_child(p)
+	get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_valid(p): p.queue_free())
+
+func set_mod(key: String, value) -> void:
+	mods[key] = value
+	repaint(color)

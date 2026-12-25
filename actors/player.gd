@@ -27,6 +27,9 @@ var wheel_open := false
 var wheel_vec := Vector2.ZERO
 var _wheel_held := -1.0
 var _auto_lock := false
+var parachute := false   # carried: granted on leaving an aircraft
+var falling := false     # free fall or under canopy
+var canopy: Node3D
 var _idle_look := 10.0
 var _fall := 0.0
 var look: Dictionary = {}
@@ -67,9 +70,72 @@ const OUTFITS := {
 
 func wear(id: String) -> void:
 	var chosen: Dictionary = OUTFITS.get(id, OUTFITS.street).duplicate()
-	chosen.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": 1.08})
+	chosen.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": body_build()})
 	look = chosen
 	fig.dress(look)
+
+## Muscle and fat show on the body.
+func body_build() -> float:
+	return snappedf(1.02 + Game.stats.get("muscle", 10.0) * 0.0022 + maxf(0.0, Game.stats.get("fat", 10.0) - 10.0) * 0.004, 0.04)
+
+func refresh_body() -> void:
+	if not is_equal_approx(look.get("build", 0.0), body_build()):
+		wear(Game.outfit)
+
+func drop_from(height_velocity: Vector3) -> void:
+	falling = true
+	parachute = true
+	velocity = height_velocity
+
+func open_chute() -> void:
+	if not falling or not parachute or canopy != null:
+		return
+	parachute = false
+	var k := MeshKit.new()
+	var m := Mats.vcol()
+	for i in 8:
+		var a := -0.9 + 1.8 * i / 8.0
+		var b := -0.9 + 1.8 * (i + 1) / 8.0
+		var p := func(x: float, z: float) -> Vector3: return Vector3(sin(x) * 3.2, 3.2 + cos(x) * 1.6, z)
+		var col := Color(0.1, 0.55, 0.32) if i % 2 == 0 else Color(0.93, 0.9, 0.8)
+		k.cquad(m, p.call(a, 1.2), p.call(b, 1.2), p.call(b, -1.2), p.call(a, -1.2), col)
+		k.cquad(m, p.call(a, -1.2), p.call(b, -1.2), p.call(b, 1.2), p.call(a, 1.2), col.darkened(0.3))
+	for x in [-0.85, -0.3, 0.3, 0.85]:
+		k.tube(m, Vector3(0, 1.5, 0), Vector3(sin(x) * 3.2, 3.2 + cos(x) * 1.6, 0), 0.012, Color(0.1, 0.1, 0.1), 3)
+	canopy = Node3D.new()
+	add_child(canopy)
+	k.attach(canopy, false)
+	Audio.sfx("skid", -4.0)
+
+func fold_chute() -> void:
+	if canopy != null:
+		canopy.queue_free()
+		canopy = null
+	falling = false
+	parachute = false
+
+func _skydive(delta: float) -> void:
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y)
+	if Input.is_action_just_pressed("jump"):
+		open_chute()
+	var glide := 11.0 if canopy != null else 6.0
+	velocity.x = move_toward(velocity.x, dir.x * glide, delta * 8.0)
+	velocity.z = move_toward(velocity.z, dir.z * glide, delta * 8.0)
+	velocity.y = move_toward(velocity.y, -5.0 if canopy != null else -45.0, delta * (30.0 if canopy != null else 20.0))
+	var impact := -velocity.y
+	move_and_slide()
+	var ground := maxf(MapData.height(global_position.x, global_position.z), MapData.WATER_Y - 1.0)
+	if is_on_floor() or global_position.y <= ground + 0.05:
+		if canopy == null and impact > 13.0 and ground > MapData.WATER_Y:
+			world.damage(self, (impact - 13.0) * 7.0, null)
+		fold_chute()
+		_fall = 0.0
+		velocity = Vector3.ZERO
+	if velocity.length() > 0.5:
+		rotation.y = lerp_angle(rotation.y, cam_yaw, minf(1.0, delta * 4.0))
+	fig.animate(delta, 0.0, "hang" if canopy != null else "freefall")
+	_camera(delta)
 
 func in_vehicle() -> bool:
 	return vehicle != null
@@ -93,6 +159,7 @@ func forward() -> Vector3:
 
 func teleport(p: Vector3) -> void:
 	global_position = p
+	fold_chute()
 	entering = null
 	roll_t = 0.0
 	_fall = 0.0
@@ -129,6 +196,9 @@ func _physics_process(delta: float) -> void:
 	if roll_t > 0.0:
 		_rolling(delta)
 		return
+	if falling:
+		_skydive(delta)
+		return
 	var basis_y := Basis(Vector3.UP, cam_yaw)
 	var dir := basis_y * Vector3(input.x, 0, input.y)
 	var sprinting := Input.is_action_pressed("sprint") and stamina > 1.0 and input.length() > 0.1
@@ -138,7 +208,8 @@ func _physics_process(delta: float) -> void:
 	swimming = global_position.y < MapData.WATER_Y - 0.55 and ground < MapData.WATER_Y - 1.1
 	var speed := 4.3
 	if sprinting:
-		speed = 7.2 + Game.stats.stamina * 0.02
+		speed = 7.2 + Game.stats.stamina * 0.02 - maxf(0.0, Game.stats.fat - 40.0) * 0.03
+		Game.train("fat", -delta * 0.08)
 		stamina = maxf(0.0, stamina - delta * 14.0 * (1.0 - Game.stats.stamina * 0.006))
 		Game.train("stamina", delta * 0.12)
 	else:
@@ -240,7 +311,7 @@ func _physics_process(delta: float) -> void:
 	elif crouching:
 		mode = "crouch"
 	elif armed and (aiming or lock != null or cooldown > 0.0):
-		mode = "aim"
+		mode = "aim2" if id in ["rifle", "shotgun", "smg"] else "aim"
 	fig.animate(delta, Vector2(velocity.x, velocity.z).length(), mode)
 	_camera(delta)
 
@@ -404,10 +475,11 @@ func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
 			cooldown = 0.6
 		return false
 	Game.ammo[id] = Game.rounds(id) - 1
-	cooldown = w.rate
+	var level := Game.skill_level(id)
+	cooldown = w.rate * (1.0 - level * 0.08)
 	Audio.sfx("shot", -4.0 if w.get("auto", false) else 0.0)
 	var aim_dir := (to - from).normalized()
-	var spread: float = w.spread * (1.0 - Game.stats.combat * 0.005)
+	var spread: float = w.spread * (1.0 - Game.stats.combat * 0.004) * (1.0 - level * 0.28)
 	for i in int(w.get("pellets", 1)):
 		var d := (aim_dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread) * 0.6, randf_range(-spread, spread))).normalized()
 		if i == 0 and lock != null:
@@ -420,11 +492,13 @@ func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
 			world.puff(end)
 			if hit.collider is NPC or hit.collider is Vehicle:
 				world.damage(hit.collider, w.damage + Game.stats.combat * 0.15, self)
+				Game.practise(id, 0.5)
 		world.tracer(from, end)
 	world.muzzle_flash(from + aim_dir * 0.8)
 	world.crime("gunfire", global_position, 0.35 if not w.get("auto", false) else 0.08)
 	world.panic(global_position, 35.0)
 	Game.train("combat", 0.1)
+	Game.practise(id, 0.1)
 	return true
 
 ## Shooting from the wheel: whoever the camera is pointing at, out to the side or ahead.

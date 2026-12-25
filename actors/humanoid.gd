@@ -325,6 +325,22 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			arms = [Vector3(1.0, -0.4, 0), Vector3(1.0, 0.4, 0)]
 			elbows = [2.0, 2.0]
 			torso.x = -0.15
+		"aim2":  # long guns are braced with both hands
+			arms = [Vector3(1.15, -0.75, 0), Vector3(1.4, 0.1, 0)]
+			elbows = [0.75, 0.2]
+			torso.y = -0.25
+		"freefall":
+			hips.y = 0.9
+			torso.x = -1.3
+			head.x = 0.9
+			arms = [Vector3(1.6, 0, -1.2), Vector3(1.6, 0, 1.2)]
+			elbows = [0.5, 0.5]
+			legs = [Vector3(-1.2, 0, -0.3), Vector3(-1.2, 0, 0.3)]
+			knees = [-0.7, -0.7]
+		"hang":
+			arms = [Vector3(2.9, 0, -0.25), Vector3(2.9, 0, 0.25)]
+			elbows = [0.2, 0.2]
+			knees = [-0.3, -0.3]
 		"drive":
 			hips.y = 0.56
 			legs = [Vector3(1.52, 0, -0.04), Vector3(1.52, 0, 0.04)]
