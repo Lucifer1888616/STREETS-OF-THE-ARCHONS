@@ -10,6 +10,7 @@ const BLOCKS := [
 	Vector2i(-480, 2976), Vector2i(-480, 3072), Vector2i(-384, 2976), Vector2i(-384, 3168),  # shops
 	Vector2i(-672, 3168), Vector2i(-1248, 3168),                      # cab company, race start
 	Vector2i(1632, 1344), Vector2i(1632, 1440), Vector2i(1632, 1536), Vector2i(1632, 1632), Vector2i(1632, 1728), Vector2i(1632, 1824),
+	Vector2i(-672, 2976), Vector2i(2496, -2496), Vector2i(-2688, -2592),  # respray booths
 	Vector2i(-96, -4224), Vector2i(0, -4224), Vector2i(384, -4128), Vector2i(2880, 288),
 ]
 

@@ -25,7 +25,7 @@ var day := 1
 var weather := "clear"
 var weapons := ["fists"]
 var weapon := 0
-var ammo := 0
+var ammo := {}           # weapon id -> rounds
 var outfit := "street"
 var owned_outfits := ["street"]
 var missions_done: Array = []
@@ -71,7 +71,7 @@ func new_game() -> void:
 	weather = "clear"
 	weapons = ["fists"]
 	weapon = 0
-	ammo = 0
+	ammo = {}
 	outfit = "street"
 	owned_outfits = ["street"]
 	missions_done = []
@@ -90,6 +90,20 @@ func reset_territories() -> void:
 	for d in MapData.DISTRICTS:
 		if d.owner != "":
 			territories[d.id] = {"owner": d.owner, "influence": 100.0}
+
+func give(id: String, rounds := 0) -> void:
+	if not weapons.has(id):
+		weapons.append(id)
+		weapons.sort_custom(func(a, b): return Arsenal.ORDER.find(a) < Arsenal.ORDER.find(b))
+		weapon = weapons.find(id)
+	if not Arsenal.get_def(id).get("melee", false):
+		ammo[id] = int(ammo.get(id, 0)) + rounds
+
+func rounds(id: String) -> int:
+	return int(ammo.get(id, 0))
+
+func current_weapon() -> String:
+	return weapons[clampi(weapon, 0, weapons.size() - 1)]
 
 func say(text: String) -> void:
 	message.emit(text)
@@ -153,12 +167,16 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	new_game()
 	for k in ["money", "health", "armor", "clock", "day", "weather", "weapons", "weapon",
-			"ammo", "outfit", "owned_outfits", "missions_done", "mission_active", "flags",
+			"outfit", "owned_outfits", "missions_done", "mission_active", "flags",
 			"found_manuscripts", "owned_businesses", "garage"]:
 		if d.has(k):
 			set(k, d[k])
-	for k in ["money", "day", "weapon", "ammo"]:
+	for k in ["money", "day", "weapon"]:
 		set(k, int(get(k)))
+	# saves from before 0.6 kept a single pistol count
+	ammo = d.ammo.duplicate() if d.get("ammo") is Dictionary else {"pistol": int(d.get("ammo", 0))}
+	for w in ammo:
+		ammo[w] = int(ammo[w])
 	for k in d.get("stats", {}):
 		stats[k] = d.stats[k]
 	for k in d.get("territories", {}):

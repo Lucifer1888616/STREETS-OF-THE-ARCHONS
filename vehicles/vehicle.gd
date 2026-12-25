@@ -17,6 +17,13 @@ var rider: Humanoid
 var beam: MeshInstance3D
 var bumper: MeshInstance3D
 var cracks: MeshInstance3D
+var on_fire := false
+var flames: CPUParticles3D
+var panic := 0.0
+var rider_look: Dictionary = {}
+var _climb := 0.0
+var _was_grounded := true
+var _skid_t := 0.0
 var seat := Vector3(0, 0.25, 0.1)  # where the driver sits
 var smoke: CPUParticles3D
 var wrecked := false
@@ -143,6 +150,37 @@ func repaint(c: Color) -> void:
 	smoke.free()
 	_model()
 
+## A dying engine burns for a few seconds before it goes up: time to bail out.
+func ignite() -> void:
+	on_fire = true
+	flames = CPUParticles3D.new()
+	flames.amount = 26
+	flames.lifetime = 0.6
+	flames.direction = Vector3.UP
+	flames.spread = 16.0
+	flames.initial_velocity_min = 1.5
+	flames.initial_velocity_max = 3.0
+	flames.gravity = Vector3(0, 1.0, 0)
+	flames.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	flames.emission_box_extents = Vector3(spec.w * 0.3, 0.1, 0.3)
+	var puff := SphereMesh.new()
+	puff.radius = 0.16
+	puff.height = 0.45
+	puff.radial_segments = 6
+	puff.rings = 2
+	puff.material = Mats.flat(Color(1.0, 0.5, 0.08), 1.0)
+	flames.mesh = puff
+	flames.position = Vector3(0, spec.h * 0.62, -spec.l * 0.32)
+	add_child(flames)
+	if driver == "player":
+		Game.say("The engine is on fire. Get out!")
+
+func extinguish() -> void:
+	on_fire = false
+	if flames != null:
+		flames.queue_free()
+		flames = null
+
 func set_rider(on: bool) -> void:
 	# boats and aircraft keep their pilots out of sight
 	var exposed: bool = cls() in ["car", "bike"]
@@ -152,7 +190,8 @@ func set_rider(on: bool) -> void:
 		if driver == "player" and world != null:
 			rider.dress(world.player.look)
 		else:
-			rider.dress(Looks.make("police" if spec.category == "Emergency" else "civilian", ""))
+			rider_look = Looks.make("police" if spec.category == "Emergency" else "civilian", "")
+			rider.dress(rider_look)
 		rider.position = seat
 		if spec.shape == "open":
 			rider.position = Vector3(-spec.w * 0.22, 0.05, spec.l * 0.08)
@@ -167,7 +206,10 @@ func hurt(amount: float) -> void:
 	if wrecked:
 		return
 	health -= amount
+	if health > 0.0 and health < 16.0 and not on_fire and cls() in ["car", "bike"]:
+		ignite()
 	if health <= 0.0:
+		extinguish()
 		wrecked = true
 		speed = 0.0
 		Audio.sfx("boom")
@@ -181,6 +223,11 @@ func _physics_process(delta: float) -> void:
 	var turn := 0.0
 	var brake := false
 	var up := 0.0
+	panic = maxf(0.0, panic - delta)
+	if on_fire and not wrecked:
+		hurt(delta * 3.0)
+	if driver == "player" and not wrecked and Input.is_action_just_pressed("horn"):
+		world.honk(self)
 	if driver == "player" and not wrecked and not world.player.frozen:
 		throttle = Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 		turn = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
@@ -215,8 +262,10 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 	else:
 		speed = move_toward(speed, 0.0, accel * 0.45 * delta)
 	if brake and kind in ["car", "bike", "boat"]:
-		speed = move_toward(speed, 0.0, 26.0 * delta)
-		grip *= 1.6
+		# straight: hard stop. Turning: the tail steps out and the car slides.
+		var sliding := absf(turn) > 0.3 and absf(speed) > 9.0
+		speed = move_toward(speed, 0.0, (9.0 if sliding else 26.0) * delta)
+		grip *= 1.9 if sliding else 1.4
 	var turn_scale := clampf(absf(speed) / 7.0, 0.0, 1.0) / (1.0 + absf(speed) * 0.018)
 	if kind in ["heli", "space"]:
 		turn_scale = 0.7
@@ -224,8 +273,19 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 	var fwd := -global_transform.basis.z
 	fwd.y = 0
 	fwd = fwd.normalized()
-	velocity.x = fwd.x * speed
-	velocity.z = fwd.z * speed
+	if kind in ["car", "bike"]:
+		# tyres pull the velocity round to the heading; less so with the handbrake on
+		var hold: float = 1.8 if brake else 9.0 + float(spec.turn)
+		var now := Vector2(velocity.x, velocity.z).lerp(Vector2(fwd.x, fwd.z) * speed, minf(1.0, hold * delta))
+		velocity.x = now.x
+		velocity.z = now.y
+		_skid_t -= delta
+		if driver == "player" and is_on_floor() and _skid_t <= 0.0 and now.length() > 8.0 and absf(now.normalized().dot(Vector2(fwd.x, fwd.z))) < 0.93:
+			_skid_t = 0.22
+			Audio.sfx("skid", -8.0)
+	else:
+		velocity.x = fwd.x * speed
+		velocity.z = fwd.z * speed
 	match kind:
 		"heli", "space":
 			var ceiling := 220.0 if kind == "heli" else 500.0
@@ -246,7 +306,14 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 				speed = move_toward(speed, 0.0, 30.0 * delta)
 				velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
 		_:
-			velocity.y = -0.5 if is_on_floor() else velocity.y - 18.0 * delta
+			var grounded := is_on_floor()
+			if grounded:
+				velocity.y = -0.5
+			elif _was_grounded and _climb > 1.5:
+				velocity.y = _climb  # keep the climb rate off the lip of a ramp
+			else:
+				velocity.y -= 18.0 * delta
+			_was_grounded = grounded
 			if wet and spec.shape != "hover" and p.y < MapData.WATER_Y - 0.6:
 				speed = move_toward(speed, 0.0, 40.0 * delta)
 				if driver != "":
@@ -256,11 +323,15 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 	var before := Vector2(velocity.x, velocity.z).length()
 	move_and_slide()
 	var after := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+	if is_on_floor():
+		_climb = get_real_velocity().y
 	if before - after > 9.0 and get_slide_collision_count() > 0:
 		var impact := before - after
 		hurt(impact * 1.2 * spec.get("fragile", 1.0))
 		speed *= 0.25
 		Audio.sfx("crash", -4.0)
+		if driver == "player":
+			world.crashed(self, impact)
 		for i in get_slide_collision_count():
 			var other := get_slide_collision(i).get_collider()
 			if other is Vehicle:

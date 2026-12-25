@@ -1,4 +1,18 @@
-# Progress (version 0.5)
+# Progress (version 0.6)
+
+## New in 0.6: action gameplay (tested by the `action` group)
+- Bat, SMG, shotgun and rifle alongside fists and pistol; automatic fire; per-weapon ammunition.
+- Drive-by shooting with pistol and SMG.
+- Pickups: health, armour, weapons and cash; downed people drop cash and guns.
+- Handbrake slides, ramp jumps with slow motion and payouts, burning cars, thrown from bikes,
+  fall damage, camera shake.
+- Carjacked drivers are dragged out and may fight; car doors swing; companions ride and shoot.
+- Gunfire scatters civilians and speeds up traffic; horn.
+- Respray booths clear the wanted level. Mission, FALLEN, DETAINED and stunt banners.
+
+Not yet: taking cover, swimming combat, aircraft weapons, vehicle flipping, weapon wheel,
+two-handed aiming poses, enter/exit body animation, traffic collisions between AI cars.
+How it *feels* still needs a human playthrough: handling, weapon damage and prices are untuned.
 
 ## New in 0.5: car detail
 - See-through glass with seats, dashboard, steering wheel; drivers visible in traffic and police cars.

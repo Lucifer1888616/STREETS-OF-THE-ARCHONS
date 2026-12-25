@@ -114,6 +114,7 @@ func _reinforce(ppos: Vector3, seen: bool) -> void:
 		var u: NPC = world.population.spawn_npc(p, "police")
 		u.mission_tag = "wanted"
 		u.armed = level >= 2
+		u.weapon = "smg" if level >= 4 else "pistol"
 		u.health = 50.0 + level * 18.0
 		u.damage = 3.0 + level * 1.5
 		if level >= 4:

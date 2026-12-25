@@ -19,6 +19,7 @@ const ACTIONS := {
 	"lock_on": ["Lock on target", [KEY_TAB], [MOUSE_BUTTON_MIDDLE], [JOY_BUTTON_RIGHT_STICK]],
 	"weapon_next": ["Next weapon", [KEY_Q], [MOUSE_BUTTON_WHEEL_UP], [JOY_BUTTON_RIGHT_SHOULDER]],
 	"radio": ["Next radio station", [KEY_R], [], [JOY_BUTTON_LEFT_SHOULDER]],
+	"horn": ["Horn", [KEY_B], [], [JOY_BUTTON_DPAD_LEFT]],
 	"hydraulics": ["Lowrider hydraulics", [KEY_H], [], [JOY_BUTTON_DPAD_UP]],
 	"recruit": ["Recruit / dismiss companion", [KEY_G], [], [JOY_BUTTON_DPAD_DOWN]],
 	"map": ["World map", [KEY_M], [], [JOY_BUTTON_BACK]],

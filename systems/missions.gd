@@ -131,6 +131,7 @@ func _complete(m: Dictionary) -> void:
 	Game.train("reputation", 5.0)
 	Audio.sfx("pass")
 	Game.say("MISSION COMPLETE: %s  +$%d" % [m.title, int(m.reward)])
+	world.hud.banner("MISSION PASSED", "%s    +$%d    RESPECT +" % [m.title, int(m.reward)], Color(0.98, 0.8, 0.3))
 	Game.story_event.emit(m.id)
 	if next_available().is_empty():
 		Game.say("Chapter I complete. The later chapters are not built yet; the city stays open.")
@@ -147,6 +148,7 @@ func fail(reason: String) -> void:
 	_busy = false
 	Audio.sfx("fail")
 	Game.say("Mission failed: %s" % reason)
+	world.hud.banner("MISSION FAILED", reason.capitalize(), Color(0.95, 0.35, 0.3))
 
 func on_event(kind: String, arg = null) -> void:
 	if Game.mission_active == "" or _busy:

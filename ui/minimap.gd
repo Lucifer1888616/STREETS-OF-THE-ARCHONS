@@ -118,6 +118,9 @@ func _draw() -> void:
 				icon.call(pl.pos, pl.icon, Color(1, 0.9, 0.5))
 				if full and zoom > 0.14:
 					draw_string(font, T.call(pl.pos) + Vector2(11, 5), pl.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+	for sp in Stunts.SPRAYS:
+		if full or me.distance_to(sp) < 260.0:
+			icon.call(sp, "$", Color(0.4, 1.0, 0.8))
 	var m = world.missions.marker
 	if m != null:
 		icon.call(Vector2(m.x, m.z), "!", Color(1.0, 0.85, 0.1))

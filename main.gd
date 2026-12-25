@@ -10,6 +10,8 @@ var wanted: Wanted
 var territory: Territory
 var missions: Missions
 var activities: Activities
+var pickups: Pickups
+var stunts: Stunts
 var hud: Hud
 var menus: Menus
 var full_map: MapView
@@ -47,7 +49,9 @@ func _ready() -> void:
 	territory = Territory.new()
 	missions = Missions.new()
 	activities = Activities.new()
-	for s in [wanted, territory, missions, activities]:
+	pickups = Pickups.new()
+	stunts = Stunts.new()
+	for s in [wanted, territory, missions, activities, pickups, stunts]:
 		s.world = self
 		add_child(s)
 	_search = Node3D.new()
@@ -125,6 +129,10 @@ func reset_world() -> void:
 	missions.step = {}
 	missions._busy = false
 	activities.stop()
+	pickups.reset()
+	stunts.reset()
+	hud.banner_t = 0.0
+	hud.fade = 0.0
 	hud.dialogue.clear()
 	hud.messages.clear()
 	player.frozen = false
@@ -391,6 +399,8 @@ func explosion(pos: Vector3, source: Vehicle) -> void:
 	for n in population.peds:
 		if is_instance_valid(n) and n.global_position.distance_to(pos) < 6.0:
 			n.hurt(80.0, null)
+	panic(pos, 45.0)
+	player.shake = clampf(1.0 - player.global_position.distance_to(pos) / 30.0, player.shake, 1.0)
 	if player.vehicle == source:
 		exit_vehicle()
 	if player.global_position.distance_to(pos) < 6.0:
@@ -449,18 +459,24 @@ func _knocked_out() -> void:
 	Game.advance_time(6.0)
 	_place_player(Vector3(-1040, 0.3, 3040))
 	Game.say("You wake at home. The neighbours carried you. Clinic fee $%d." % fee)
+	hud.fade_in()
+	hud.banner("FALLEN", "Clinic fee $%d" % fee, Color(0.95, 0.3, 0.25))
 
 func busted() -> void:
 	var fee := mini(Game.money, 150)
 	Game.money -= fee
-	Game.ammo = 0
+	Game.ammo = {}
+	Game.weapons = ["fists"]
+	Game.weapon = 0
 	missions.fail("you were detained")
 	activities.stop()
 	territory.abort()
 	wanted.reset()
 	Game.advance_time(8.0)
 	_place_player(Vector3(-848, 0.3, 2760))
-	Game.say("Detained and released. Bail $%d. Ammunition confiscated." % fee)
+	Game.say("Detained and released. Bail $%d. Weapons confiscated." % fee)
+	hud.fade_in()
+	hud.banner("DETAINED", "Bail $%d    weapons confiscated" % fee, Color(0.4, 0.6, 1.0))
 
 # ------------------------------------------------------------------ vehicles
 
@@ -482,11 +498,17 @@ func enter_vehicle(v: Vehicle) -> void:
 			crime("theft", v.global_position, 1.5, true)
 		else:
 			crime("theft", v.global_position, 0.6)
-		var n := population.spawn_npc(v.global_position + v.global_transform.basis.x * -2.0, "police" if v.chase != null else "civilian")
-		n.state = "flee"
-		n.target = player
+		# the driver is hauled out onto the road, and some of them take it badly
+		var n := population.spawn_npc(v.global_position + v.global_transform.basis.x * -2.0 + Vector3(0, 0.3, 0), "police" if v.chase != null else "civilian")
+		if not v.rider_look.is_empty():
+			n.fig.dress(v.rider_look)
+		n.tumble(1.6, player, v.chase != null or randf() < 0.3)
+		if v.chase != null:
+			n.armed = true
+		Audio.sfx("punch")
 	elif v.ambient and not v.has_meta("mine"):
 		crime("theft", v.global_position, 0.3)
+	swing_door(v)
 	v.chase = null
 	v.set_rider(false)
 	v.driver = "player"
@@ -510,6 +532,7 @@ func exit_vehicle() -> void:
 	if v.cls() in ["heli", "plane", "space"] and v.global_position.y > MapData.height(v.global_position.x, v.global_position.z) + 4.0 and not v.wrecked:
 		Game.say("Land first.")
 		return
+	swing_door(v)
 	v.driver = ""
 	v.speed = 0.0 if absf(v.speed) < 8.0 else v.speed * 0.4
 	v.set_rider(false)
@@ -522,6 +545,89 @@ func exit_vehicle() -> void:
 	player.get_node("Shape").disabled = false
 	player.fig.visible = true
 	Audio.set_radio_on(false)
+
+## A door flaps open and shut as someone gets in or out.
+func swing_door(v: Vehicle) -> void:
+	if v.cls() != "car" or v.spec.shape in ["open", "hover"]:
+		return
+	var k := MeshKit.new()
+	var h: float = v.spec.h * 0.42
+	k.cbox(Mats.paint(), Vector3(0, 0, 0.5), Vector3(0.07, h, 1.0), v.color)
+	k.cbox(Mats.glass(), Vector3(0, h * 0.75, 0.5), Vector3(0.03, h * 0.5, 0.8), Color(0.16, 0.24, 0.3))
+	var door := k.attach(v, false)
+	door.position = Vector3(-v.spec.w * 0.5 - 0.04, v.spec.h * 0.42, -0.55)
+	var t := door.create_tween()
+	t.tween_property(door, "rotation:y", -1.15, 0.18)
+	t.tween_interval(0.22)
+	t.tween_property(door, "rotation:y", 0.0, 0.18)
+	t.tween_callback(door.queue_free)
+
+## Companions take the free seats.
+func board(n: NPC, v: Vehicle) -> bool:
+	if v.cls() not in ["car", "bike"] or n.global_position.distance_to(v.global_position) > 14.0:
+		return false
+	var seats := 1
+	if v.cls() == "car":
+		seats = 3 if v.spec.shape in ["sedan", "lowrider", "bus", "van", "hover"] else 1
+	var taken := []
+	for p in population.peds:
+		if is_instance_valid(p) and p.ride == v:
+			taken.append(p.ride_slot)
+	for i in seats:
+		if not taken.has(i):
+			n.armed = true
+			n.weapon = "pistol"
+			n.board_ride(v, i)
+			return true
+	return false
+
+## Gunfire and explosions clear the street.
+func panic(at: Vector3, radius: float) -> void:
+	for n in population.peds:
+		if is_instance_valid(n) and n.alive() and n.kind not in ["gang", "police", "ally", "story"] and n.state != "fight" \
+				and n.global_position.distance_to(at) < radius:
+			n.state = "flee"
+			n.target = player
+	for c in population.cars:
+		if is_instance_valid(c) and c.driver == "ai" and c.chase == null and c.global_position.distance_to(at) < radius:
+			c.panic = 6.0
+
+func honk(v: Vehicle) -> void:
+	Audio.sfx("horn", -4.0)
+	var fwd := -v.global_transform.basis.z
+	for n in population.peds:
+		if is_instance_valid(n) and n.alive() and n.kind not in ["story", "ally"] and n.state in ["walk", "idle"]:
+			var to: Vector3 = n.global_position - v.global_position
+			if to.length() < 14.0 and to.normalized().dot(fwd) > 0.6:
+				n.state = "flee"
+				n.target = v
+	for c in population.cars:
+		if is_instance_valid(c) and c != v and c.driver == "ai" and c.global_position.distance_to(v.global_position) < 20.0:
+			c.panic = 2.0
+
+## The player hit something hard: rattle the camera, and riders of two wheels come off.
+func crashed(v: Vehicle, impact: float) -> void:
+	player.shake = clampf(impact / 22.0, 0.2, 1.0)
+	if v.cls() == "bike" and impact > 11.0:
+		var fwd := -v.global_transform.basis.z
+		exit_vehicle()
+		player.teleport(v.global_position + fwd * 2.0 + Vector3(0, 1.0, 0))
+		player.velocity = fwd * 6.0 + Vector3(0, 5.0, 0)
+		damage(player, impact * 1.4, null)
+		Game.say("Thrown from the saddle.")
+
+func muzzle_flash(at: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	var m := SphereMesh.new()
+	m.radius = 0.14
+	m.height = 0.28
+	m.radial_segments = 5
+	m.rings = 2
+	m.material = Mats.flat(Color(1.0, 0.85, 0.4), 1.0)
+	mi.mesh = m
+	add_child(mi)
+	mi.global_position = at
+	_tracers.append([mi, 0.05])
 
 # ------------------------------------------------------------------ interaction
 
@@ -705,14 +811,17 @@ func clothes_menu() -> void:
 
 func arms_menu() -> void:
 	menus.shop("WATCHMAN SUPPLY", "Licensed to 'private security'. In this game's fiction only.", func():
-		return [["Sidearm and 24 rounds ($350)", func():
-				if Game.pay(350):
-					if not Game.weapons.has("pistol"):
-						Game.weapons.append("pistol")
-					Game.ammo += 24
-					Game.weapon = Game.weapons.find("pistol")],
-			["24 rounds ($60)", func(): if Game.pay(60): Game.ammo += 24],
-			["Padded vest ($200)", func(): if Game.pay(200): Game.armor = 100.0]])
+		var out := []
+		for id in Arsenal.ORDER:
+			var w := Arsenal.get_def(id)
+			if not w.has("cost"):
+				continue
+			if not Game.weapons.has(id):
+				out.append(["%s ($%d)" % [w.name.capitalize(), w.cost], func(): if Game.pay(w.cost): Game.give(id, w.get("pack", 0))])
+			elif w.has("pack"):
+				out.append(["%s: %d rounds ($%d)" % [w.name.capitalize(), w.pack, w.ammo_cost], func(): if Game.pay(w.ammo_cost): Game.give(id, w.pack)])
+		out.append(["Padded vest ($200)", func(): if Game.pay(200): Game.armor = 100.0])
+		return out)
 
 func garage_menu() -> void:
 	menus.shop("SEAN'S GARAGE", "Master Sean: \"I don't ask where it came from. I do ask what it's leaking.\"", func():
@@ -849,6 +958,8 @@ func _process(delta: float) -> void:
 	territory.tick(delta)
 	missions.tick(delta)
 	activities.tick(delta)
+	pickups.tick(delta)
+	stunts.tick(delta)
 	_position_givers()
 	_update_signals()
 	_context = [] if hud.in_dialogue() else _find_context()

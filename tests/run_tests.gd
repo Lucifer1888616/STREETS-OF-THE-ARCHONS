@@ -68,6 +68,7 @@ func _ready() -> void:
 	await test_extras()
 	await test_landmarks()
 	await test_car_detail()
+	await test_action()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -186,7 +187,7 @@ func test_on_foot() -> void:
 	check(not n.alive(), "melee knocks a target down")
 	Game.weapons = ["fists", "pistol"]
 	Game.weapon = 1
-	Game.ammo = 10
+	Game.ammo = {"pistol": 10}
 	var t: NPC = main.population.spawn_npc(Vector3(-1056, 0.3, 2990), "gang", "serpents")
 	await frames(10)
 	var hp := t.health
@@ -194,7 +195,7 @@ func test_on_foot() -> void:
 	p.cooldown = 0.0
 	p.attack(true)
 	await frames(2)
-	check(t.health < hp and Game.ammo == 9, "pistol hits and uses ammunition")
+	check(t.health < hp and Game.rounds("pistol") == 9, "pistol hits and uses ammunition")
 	p.lock = null
 	Game.weapon = 0
 	Game.health = Game.max_health()
@@ -480,9 +481,9 @@ func test_extras() -> void:
 	check(Game.territories.lotus_boulevard.owner == "serpents", "abandoning a defence loses the district")
 	# law
 	Game.money = 500
-	Game.ammo = 5
+	Game.ammo = {"pistol": 5}
 	main.busted()
-	check(Game.money == 350 and Game.ammo == 0, "detention costs bail and ammunition")
+	check(Game.money == 350 and Game.ammo.is_empty(), "detention costs bail and ammunition")
 	main.damage(p, 999.0, null)
 	check(Game.health == Game.max_health(), "knock-out returns you home healed")
 	# economy, clothes, stats
@@ -639,3 +640,229 @@ func test_car_detail() -> void:
 	check(v.rider == null, "the seat empties on leaving")
 	v.queue_free()
 	await frames(3)
+
+func _car(id: String, pos: Vector3, yaw := 0.0) -> Vehicle:
+	var v: Vehicle = main.population.spawn_vehicle(id, pos, yaw)
+	await frames(10)
+	return v
+
+func _person(pos: Vector3, kind := "civilian", faction := "") -> NPC:
+	var n: NPC = main.population.spawn_npc(pos, kind, faction)
+	await frames(3)
+	return n
+
+func _clear() -> void:
+	if main.player.vehicle != null:
+		main.exit_vehicle()
+	main.wanted.reset()
+	await quiet()
+	main.stunts.reset()
+	Game.health = Game.max_health()
+
+func test_action() -> void:
+	print("action")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	var road := Vector3(-1056, 0.3, 3100)
+	main._place_player(road)
+	await frames(20)
+	p.cam_yaw = 0.0
+	p.rotation.y = 0.0
+	# weapons
+	for id in Arsenal.ORDER:
+		Game.give(id, 200)
+	check(Game.weapons == Arsenal.ORDER, "six weapons carried in order")
+	var target: NPC = await _person(road + Vector3(0, 0, -6), "gang", "serpents")
+	target.state = "idle"
+	Game.weapon = Game.weapons.find("shotgun")
+	await frames(3)
+	check(p.fig.weapon_id == "shotgun", "the model in hand follows the weapon")
+	target.health = 500.0
+	p.lock = target
+	p.cooldown = 0.0
+	p.attack(true)
+	check(Game.rounds("shotgun") == 199 and target.health < 480.0, "one shell, several pellets (%.0f damage)" % (500.0 - target.health))
+	Game.weapon = Game.weapons.find("smg")
+	p.cooldown = 0.0
+	Input.action_press("attack")
+	await frames(60)
+	Input.action_release("attack")
+	check(200 - Game.rounds("smg") >= 8, "holding the trigger fires the SMG (%d rounds)" % (200 - Game.rounds("smg")))
+	p.lock = null
+	await _clear()
+	# pickups
+	main._place_player(road)
+	await frames(10)
+	Game.money = 0
+	main.pickups.drop(p.global_position, "cash", 50)
+	main.pickups.items.back().node.global_position = p.global_position + Vector3(0, 0.6, 0)
+	await frames(5)
+	check(Game.money == 50, "walking over cash collects it")
+	Game.health = 10.0
+	main._place_player(Vector3(-948, 0.3, 2540))
+	await frames(10)
+	check(Game.health == Game.max_health(), "health pickup at the temple")
+	var mugged: NPC = await _person(Vector3(-948, 0.3, 2520), "gang", "serpents")
+	mugged.armed = true
+	mugged.weapon = "smg"
+	var before: int = main.pickups.items.size()
+	mugged.hurt(999.0, p)
+	check(main.pickups.items.size() > before, "an armed gang member drops their gun")
+	await _clear()
+	# drive-by
+	main._place_player(road + Vector3(3, 0, 0))
+	var car: Vehicle = await _car("harbor_saloon", road)
+	main.enter_vehicle(car)
+	var mark: NPC = await _person(road + Vector3(-10, 0, 0), "gang", "serpents")
+	mark.state = "idle"
+	mark.health = 500.0
+	Game.weapon = Game.weapons.find("smg")
+	p.cam_yaw = PI * 0.5  # look out of the left window
+	var rounds := Game.rounds("smg")
+	Input.action_press("attack")
+	await frames(40)
+	Input.action_release("attack")
+	check(Game.rounds("smg") < rounds and mark.health < 500.0, "drive-by out of the side window")
+	Game.weapon = Game.weapons.find("shotgun")
+	rounds = Game.rounds("shotgun")
+	p.cooldown = 0.0
+	await hold("attack", 0.2)
+	check(Game.rounds("shotgun") == rounds, "long guns stay holstered at the wheel")
+	await _clear()
+	# handbrake slide
+	main._place_player(Vector3(403, 1.0, 200))
+	var racer: Vehicle = await _car("falcon_rs", Vector3(400, MapData.height(400, 200) + 0.5, 200))
+	main._place_player(Vector3(-1053, 0.3, 3380))
+	racer.global_position = Vector3(-1056, 0.3, 3370)
+	await frames(10)
+	main.enter_vehicle(racer)
+	await hold("move_forward", 2.2)
+	Input.action_press("move_left")
+	Input.action_press("jump")
+	var slip := 0.0
+	for i in 30:
+		await frames(1)
+		var flatv := Vector2(racer.velocity.x, racer.velocity.z)
+		if flatv.length() > 4.0:
+			var nose := Vector2(-racer.global_transform.basis.z.x, -racer.global_transform.basis.z.z).normalized()
+			slip = maxf(slip, rad_to_deg(absf(flatv.angle_to(nose))))
+	Input.action_release("move_left")
+	Input.action_release("jump")
+	check(slip > 12.0, "handbrake turns slide (%.0f degrees of slip)" % slip)
+	await _clear()
+	# stunt ramp
+	var ramp: Array = Stunts.RAMPS[0]
+	var dir := Stunts.forward_of(ramp[2])
+	var start := Vector3(ramp[0], 0.3, ramp[1]) - dir * 75.0
+	main._place_player(start + Vector3(4, 0, 0))
+	var jumper: Vehicle = await _car("falcon_rs", start, ramp[2])
+	main.enter_vehicle(jumper)
+	Game.money = 0
+	Input.action_press("move_forward")
+	var peak := 0.0
+	var slowed := false
+	for i in 600:
+		await get_tree().physics_frame
+		peak = maxf(peak, jumper.global_position.y)
+		slowed = slowed or Engine.time_scale < 1.0
+		if main.stunts.last_length > 0.0:
+			break
+	Input.action_release("move_forward")
+	check(peak > 2.8 and main.stunts.last_length > 12.0, "ramp launches the car (%.1f m up, %.0f m long)" % [peak, main.stunts.last_length])
+	check(slowed and Engine.time_scale == 1.0, "slow motion in the air, normal on landing")
+	check(Game.money >= 250 and Game.flags.has("ramp_0"), "unique stunt pays once")
+	await _clear()
+	# burning car
+	main._place_player(road + Vector3(30, 0, 0))
+	var wreck: Vehicle = await _car("harbor_saloon", road)
+	wreck.hurt(88.0)
+	check(wreck.on_fire and not wreck.wrecked, "a crippled car catches fire first")
+	await frames(330)
+	check(wreck.wrecked and not wreck.on_fire, "then it explodes")
+	await _clear()
+	# thrown from a bike
+	main._place_player(road)
+	var bike: Vehicle = await _car("ankh_650", road)
+	main.enter_vehicle(bike)
+	main.crashed(bike, 18.0)
+	await frames(5)
+	check(p.vehicle == null and Game.health < Game.max_health(), "a hard crash throws the rider")
+	await _clear()
+	# long fall
+	main._place_player(road)
+	await frames(10)
+	p.global_position.y = 22.0
+	await frames(180)
+	check(Game.health < Game.max_health() - 20.0, "a long fall hurts")
+	await _clear()
+	# respray
+	var booth := Vector3(Stunts.SPRAYS[0].x, 0.3, Stunts.SPRAYS[0].y)
+	main._place_player(booth + Vector3(0, 0, 20))
+	var hot: Vehicle = await _car("harbor_saloon", booth + Vector3(0, 0, 12))
+	main.enter_vehicle(hot)
+	hot.health = 40.0
+	Game.money = 500
+	main.wanted.report(p.global_position, 3.0, true)
+	hot.global_position = booth
+	await frames(5)
+	check(main.wanted.level == 0 and hot.health == 100.0 and Game.money == 400, "respray repairs and loses the watch")
+	await _clear()
+	# carjacking
+	main._place_player(road + Vector3(-3, 0, 0))
+	var taxi: Vehicle = await _car("ferryman_cab", road)
+	taxi.driver = "ai"
+	taxi.set_rider(true)
+	taxi.set_physics_process(false)
+	var people: int = main.population.peds.size()
+	main.enter_vehicle(taxi)
+	taxi.set_physics_process(true)
+	var victim: NPC = main.population.peds.back()
+	check(main.population.peds.size() == people + 1 and victim.stun > 0.0, "the driver is dragged out")
+	check(victim.fig.scale.x > 0.0 and p.vehicle == taxi, "and the car is yours")
+	await frames(130)
+	check(victim.stun <= 0.0, "they pick themselves up")
+	await _clear()
+	# companions ride along
+	main._place_player(road)
+	var mate: NPC = await _person(road + Vector3(4, 0, 0), "gang", "brotherhood")
+	mate.kind = "ally"
+	mate.state = "follow"
+	var sedan: Vehicle = await _car("harbor_saloon", road + Vector3(2, 0, 0))
+	main.enter_vehicle(sedan)
+	await frames(10)
+	check(mate.state == "ride" and mate.visible, "a recruit takes the passenger seat")
+	var from := sedan.global_position
+	await hold("move_forward", 2.0)
+	check(flat(mate.global_position, sedan.global_position) < 2.0 and flat(from, sedan.global_position) > 8.0, "and travels with the car")
+	sedan.speed = 0.0
+	main.exit_vehicle()
+	await frames(10)
+	check(mate.state == "follow" and mate.collision_layer == 4, "and steps out again")
+	await _clear()
+	# panic and horn
+	main._place_player(road)
+	var walker: NPC = await _person(road + Vector3(0, 0, -8), "civilian")
+	walker.state = "idle"
+	main.panic(road, 30.0)
+	check(walker.state == "flee", "civilians run from gunfire")
+	walker.state = "idle"
+	var horn: Vehicle = await _car("harbor_saloon", road)
+	main.honk(horn)
+	check(walker.state == "flee", "the horn moves people out of the way")
+	await _clear()
+	# mission banner and saving the arsenal
+	main.missions.start("m1")
+	main.missions.fail("testing")
+	check(main.hud.banner_title == "MISSION FAILED", "failure banner")
+	for id in Arsenal.ORDER:
+		Game.give(id, 5)
+	Game.save_game(9)
+	var kept := JSON.stringify(Game.ammo)
+	Game.new_game()
+	Game.load_game(9)
+	check(Game.weapons.size() == 6 and Game.rounds("rifle") >= 5 and JSON.stringify(Game.ammo).length() == kept.length(), "weapons and ammunition survive a save")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH % 9))
+	Game.from_dict({"ammo": 7, "weapons": ["fists", "pistol"]})
+	check(Game.rounds("pistol") == 7, "older saves still load")
+	main.new_game()

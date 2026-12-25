@@ -57,8 +57,10 @@ func spawn_npc(pos: Vector3, kind: String, faction := "") -> NPC:
 		n.health = 55.0 if faction != "brotherhood" else 80.0
 		n.armed = randf() < 0.2
 		n.damage = 6.0
+		n.weapon = ["pistol", "pistol", "pistol", "smg", "shotgun"][randi() % 5]
 		n.name_tag(Game.factions[faction].name.split(" ")[-1], Color(Game.factions[faction].color).lightened(0.3))
 	n.lines = CHATTER.get(kind, CHATTER.civilian)
+	n.knocked_out.connect(world.pickups.on_knockout)
 	peds.append(n)
 	return n
 
@@ -298,7 +300,7 @@ func drive(v: Vehicle, delta: float) -> void:
 		var remain := (target - p).dot(v.ai_dir)
 		if remain < 11.0 and remain > 7.0:
 			var axis := 1 if v.ai_dir.x != 0 else 0
-			if light_phase(world.time) != axis:
+			if light_phase(world.time) != axis and v.panic <= 0.0:
 				cruise = 0.0
 		if remain < 3.5:
 			var opts: Array = []
@@ -316,6 +318,8 @@ func drive(v: Vehicle, delta: float) -> void:
 			target = p + v.ai_dir * 7.0
 			var off := (v.ai_next + lane - p)
 			target += off - v.ai_dir * off.dot(v.ai_dir)
+	if v.panic > 0.0:
+		cruise = maxf(cruise, 17.0) if cruise > 0.0 else 17.0
 	# brake for anything ahead
 	var fwd := Vector2(-sin(v.rotation.y), -cos(v.rotation.y))
 	var obstacles: Array = [world.player]

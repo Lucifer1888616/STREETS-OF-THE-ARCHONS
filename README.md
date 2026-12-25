@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.5: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.6: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -24,11 +24,19 @@ This is version 0.5: a playable first slice, not the finished game. See `docs/PR
 | Next weapon | Q or wheel | right bumper |
 | Radio | R | left bumper |
 | Lowrider hydraulics | H | D-pad up |
+| Horn | B | D-pad left |
 | Recruit / dismiss | G | D-pad down |
 | Map | M | Back |
 | Menu | Esc or P | Start |
 
 Keys can be remapped in Settings. Controller input is mapped but has not been tried with a real pad.
+
+## Things to try
+- **Drive-by:** with a pistol or SMG, look where you want to shoot from the wheel and press Attack.
+- **Slide:** hold Space while turning at speed.
+- **Lose the heat:** drive into a "Quiet Respray" booth ($100, marked $ on the map).
+- **Stunt ramps:** on the airstrip, near Last Water, on the Sun Coast and in the western forest.
+- A burning car gives you a few seconds to get out.
 
 ## First steps
 You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I.

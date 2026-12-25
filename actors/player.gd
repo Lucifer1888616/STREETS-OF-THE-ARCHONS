@@ -16,6 +16,9 @@ var crouching := false
 var meditating := false
 var climbing := 0.0
 var cooldown := 0.0
+var shake := 0.0
+var _idle_look := 10.0
+var _fall := 0.0
 var look: Dictionary = {}
 var frozen := false
 var _climb_from := Vector3.ZERO
@@ -65,19 +68,25 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		cam_yaw -= e.relative.x * 0.0028 * Settings.mouse_sens
 		cam_pitch = clampf(cam_pitch - e.relative.y * 0.0022 * Settings.mouse_sens, -1.2, 0.6)
+		_idle_look = 0.0
 
 func forward() -> Vector3:
 	return Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
 
 func teleport(p: Vector3) -> void:
 	global_position = p
+	_fall = 0.0
 	velocity = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
+	_idle_look += delta
+	shake = move_toward(shake, 0.0, delta * 1.8)
 	if vehicle != null:
 		global_position = vehicle.global_position
 		fig.animate(delta, 0.0, "sit")
+		if not frozen:
+			_driveby()
 		_camera(delta)
 		return
 	var input := Vector2.ZERO if frozen else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -140,6 +149,15 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y -= 18.0 * delta
 	move_and_slide()
+	# a long drop hurts
+	if is_on_floor() or swimming:
+		if _fall < -13.0 and not swimming:
+			world.damage(self, (-_fall - 13.0) * 7.0, null)
+			shake = 0.6
+			Audio.sfx("crash", -6.0)
+		_fall = 0.0
+	else:
+		_fall = minf(_fall, velocity.y)
 	if global_position.y < ground - 1.0:
 		global_position.y = ground + 0.1
 		velocity.y = 0
@@ -159,12 +177,15 @@ func _physics_process(delta: float) -> void:
 	if not frozen:
 		if Input.is_action_just_pressed("lock_on"):
 			lock = null if lock != null else world.nearest_target(global_position, forward(), 25.0)
-		if Input.is_action_just_pressed("attack"):
+		var held: bool = Arsenal.get_def(Game.current_weapon()).get("auto", false) and Input.is_action_pressed("attack")
+		if Input.is_action_just_pressed("attack") or held:
 			attack(aiming)
 		if Input.is_action_just_pressed("weapon_next"):
 			Game.weapon = (Game.weapon + 1) % Game.weapons.size()
-	var armed: bool = Game.weapons[Game.weapon] == "pistol"
-	fig.gun.visible = armed
+	var id := Game.current_weapon()
+	var armed: bool = not Arsenal.get_def(id).get("melee", false)
+	fig.set_weapon(id)
+	fig.gun.visible = id != "fists"
 	var mode := "walk"
 	if meditating:
 		mode = "meditate"
@@ -198,45 +219,84 @@ func attack(aiming: bool) -> void:
 	if cooldown > 0.0 or swimming:
 		return
 	meditating = false
-	if Game.weapons[Game.weapon] == "pistol":
-		if Game.ammo <= 0:
-			Game.say("Out of ammunition. Watchman Supply sells more.")
-			return
-		Game.ammo -= 1
-		cooldown = 0.35
-		Audio.sfx("shot")
-		var from := global_position + Vector3(0, 1.45, 0)
-		var to := from + forward() * 60.0
-		if lock != null:
-			to = lock.global_position + Vector3(0, 1.1, 0)
-		elif aiming:
-			to = cam.global_position - cam.global_transform.basis.z * 70.0
-		else:
-			var t: NPC = world.nearest_target(global_position, forward(), 30.0)
-			if t != null:
-				to = t.global_position + Vector3(0, 1.1, 0)
-		var q := PhysicsRayQueryParameters3D.create(from, from + (to - from).normalized() * 70.0, 1 | 4 | 8, [get_rid()])
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if not hit.is_empty():
-			to = hit.position
-			if hit.collider is NPC or hit.collider is Vehicle:
-				world.damage(hit.collider, 22.0 + Game.stats.combat * 0.3, self)
-		world.tracer(from, to)
-		world.crime("gunfire", global_position, 0.35)
-		Game.train("combat", 0.15)
-	else:
-		cooldown = 0.38
+	var id := Game.current_weapon()
+	var w := Arsenal.get_def(id)
+	if w.get("melee", false):
+		cooldown = w.rate
 		fig.punch()
-		var best: NPC = lock if lock != null and lock.global_position.distance_to(global_position) < 2.2 else world.nearest_target(global_position, forward(), 2.2)
+		var best: NPC = lock if lock != null and lock.global_position.distance_to(global_position) < w.range else world.nearest_target(global_position, forward(), w.range)
 		if best != null:
 			Audio.sfx("punch")
 			var to := best.global_position - global_position
 			rotation.y = atan2(-to.x, -to.z)
-			world.damage(best, 12.0 + Game.stats.strength * 0.2 + Game.stats.combat * 0.15, self)
+			world.damage(best, w.damage + Game.stats.strength * 0.2 + Game.stats.combat * 0.15, self)
 			Game.train("combat", 0.4)
 			Game.train("strength", 0.1)
+		return
+	var from := global_position + Vector3(0, 1.45, 0)
+	var to: Vector3 = from + forward() * w.range
+	if lock != null:
+		to = lock.global_position + Vector3(0, 1.1, 0)
+	elif aiming:
+		to = cam.global_position - cam.global_transform.basis.z * w.range
+	else:
+		var t: NPC = world.nearest_target(global_position, forward(), minf(w.range, 30.0))
+		if t != null:
+			to = t.global_position + Vector3(0, 1.1, 0)
+	fire(id, from, to, [get_rid()])
+
+## One trigger pull: ammunition, pellets, spread, hits and the noise it makes.
+func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
+	var w := Arsenal.get_def(id)
+	if Game.rounds(id) <= 0:
+		if cooldown <= 0.0:
+			Game.say("Out of ammunition. Watchman Supply sells more.")
+			cooldown = 0.6
+		return false
+	Game.ammo[id] = Game.rounds(id) - 1
+	cooldown = w.rate
+	Audio.sfx("shot", -4.0 if w.get("auto", false) else 0.0)
+	var aim_dir := (to - from).normalized()
+	var spread: float = w.spread * (1.0 - Game.stats.combat * 0.005)
+	for i in int(w.get("pellets", 1)):
+		var d := (aim_dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread) * 0.6, randf_range(-spread, spread))).normalized()
+		if i == 0 and lock != null:
+			d = aim_dir
+		var end: Vector3 = from + d * w.range
+		var q := PhysicsRayQueryParameters3D.create(from, end, 1 | 4 | 8, exclude)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			end = hit.position
+			if hit.collider is NPC or hit.collider is Vehicle:
+				world.damage(hit.collider, w.damage + Game.stats.combat * 0.15, self)
+		world.tracer(from, end)
+	world.muzzle_flash(from + aim_dir * 0.8)
+	world.crime("gunfire", global_position, 0.35 if not w.get("auto", false) else 0.08)
+	world.panic(global_position, 35.0)
+	Game.train("combat", 0.1)
+	return true
+
+## Shooting from the wheel: whoever the camera is pointing at, out to the side or ahead.
+func _driveby() -> void:
+	if Input.is_action_just_pressed("weapon_next"):
+		Game.weapon = (Game.weapon + 1) % Game.weapons.size()
+	var id := Game.current_weapon()
+	var w := Arsenal.get_def(id)
+	if not w.get("driveby", false):
+		return
+	var held: bool = w.get("auto", false) and Input.is_action_pressed("attack")
+	if not (Input.is_action_just_pressed("attack") or held) or cooldown > 0.0:
+		return
+	var dir := forward()
+	var from: Vector3 = vehicle.global_position + Vector3(0, 1.3, 0) + dir * (vehicle.spec.w * 0.5)
+	var to: Vector3 = from + dir * 40.0
+	var t: NPC = world.nearest_target(vehicle.global_position, dir, 30.0)
+	if t != null:
+		to = t.global_position + Vector3(0, 1.0, 0)
+	fire(id, from, to, [get_rid(), vehicle.get_rid()])
 
 func _camera(delta: float) -> void:
+	cooldown = maxf(0.0, cooldown - delta) if vehicle != null else cooldown
 	var joy := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	if joy.length() > 0.2:
 		cam_yaw -= joy.x * delta * 2.6 * Settings.mouse_sens
@@ -247,7 +307,11 @@ func _camera(delta: float) -> void:
 	if vehicle != null:
 		dist = vehicle.cam_distance()
 		focus = vehicle.global_position + Vector3(0, 1.4, 0)
-		if absf(vehicle.speed) > 4.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or absf(vehicle.speed) > 9.0:
+		# swing back behind the car once the player stops looking around
+		var shooting := Input.is_action_pressed("attack") or Input.is_action_pressed("aim")
+		if joy.length() > 0.2:
+			_idle_look = 0.0
+		if absf(vehicle.speed) > 4.0 and _idle_look > 1.4 and not shooting:
 			cam_yaw = lerp_angle(cam_yaw, vehicle.rotation.y + (PI if vehicle.speed < -2.0 else 0.0), minf(1.0, delta * 2.2))
 	elif aiming:
 		dist = 2.0
@@ -260,5 +324,7 @@ func _camera(delta: float) -> void:
 	if not hit.is_empty():
 		want = focus.lerp(hit.position, 0.92)
 	want.y = maxf(want.y, MapData.height(want.x, want.z) + 0.25)
+	if shake > 0.0:
+		want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.18
 	cam.global_position = want
 	cam.global_transform.basis = rot

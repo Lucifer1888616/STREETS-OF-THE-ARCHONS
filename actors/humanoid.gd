@@ -15,6 +15,7 @@ static var _bodies := {}  # look -> [ArrayMesh, Skin]
 
 var skeleton: Skeleton3D
 var gun: MeshInstance3D
+var weapon_id := "pistol"
 var phase := 0.0
 var punch_t := 0.0
 var down := 0.0
@@ -269,12 +270,15 @@ func dress(look: Dictionary) -> void:
 	var grip := BoneAttachment3D.new()
 	grip.bone_name = "fore_r"
 	skeleton.add_child(grip)
-	var k := MeshKit.new()
-	var steel := Color(0.13, 0.13, 0.15)
-	k.cbox(Mats.vcol(), Vector3(0.025, -0.36, -0.01), Vector3(0.035, 0.2, 0.055), steel)
-	k.cbox(Mats.vcol(), Vector3(0.025, -0.31, 0.035), Vector3(0.033, 0.055, 0.1), steel.darkened(0.3))
-	gun = k.attach(grip, false)
+	gun = MeshInstance3D.new()
+	gun.mesh = Arsenal.mesh(weapon_id)
+	grip.add_child(gun)
 	gun.visible = false
+
+func set_weapon(id: String) -> void:
+	if id != weapon_id and gun != null and id != "fists":
+		gun.mesh = Arsenal.mesh(id)
+		weapon_id = id
 
 func punch() -> void:
 	punch_t = 0.3

@@ -14,6 +14,11 @@ var dialogue: Array = []
 var _done := Callable()
 var _zone := ""
 var _zone_t := 0.0
+var banner_title := ""
+var banner_sub := ""
+var banner_col := Color.WHITE
+var banner_t := 0.0
+var fade := 0.0
 
 const GOLD := Color(0.98, 0.78, 0.25)
 
@@ -62,6 +67,17 @@ func advance_dialogue() -> void:
 		if cb.is_valid():
 			cb.call()
 
+## The big centre-screen card.
+func banner(title: String, sub: String, col: Color, seconds := 3.5) -> void:
+	banner_title = title
+	banner_sub = sub
+	banner_col = col
+	banner_t = seconds
+
+## Start black and clear: waking up, or leaving a booth.
+func fade_in() -> void:
+	fade = 1.0
+
 func radio_line(text: String) -> void:
 	subtitle = text
 	subtitle_t = 7.0
@@ -71,6 +87,9 @@ func _process(delta: float) -> void:
 		m[1] -= delta
 	messages = messages.filter(func(m): return m[1] > 0.0)
 	subtitle_t -= delta
+	var real := delta / maxf(Engine.time_scale, 0.1)
+	banner_t -= real
+	fade = maxf(0.0, fade - real * 0.7)
 	_zone_t -= delta
 	if world.player != null:
 		var p: Vector3 = world.player.global_position
@@ -121,7 +140,8 @@ func _draw_overlay() -> void:
 		_bar(Vector2(rx + 40 * sc, 100 * sc), 200 * sc, Game.armor / 100.0, Color(0.85, 0.85, 0.9))
 	_bar(Vector2(rx + 40 * sc, 116 * sc), 200 * sc, (p.breath if p.swimming else p.stamina) / 100.0, Color(0.3, 0.6, 1.0) if p.swimming else Color(0.3, 0.8, 0.45))
 	var wname: String = Game.weapons[Game.weapon]
-	_text(Vector2(rx, 150 * sc), ("PISTOL  %d" % Game.ammo) if wname == "pistol" else "FISTS", fs.call(20), GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
+	var wd := Arsenal.get_def(wname)
+	_text(Vector2(rx, 150 * sc), wd.name if wd.get("melee", false) else "%s  %d" % [wd.name, Game.rounds(wname)], fs.call(20), GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
 	for i in 6:
 		_vigil(Vector2(rx + (55 + i * 36) * sc, 180 * sc), 13 * sc, i < world.wanted.level)
 	_text(Vector2(rx, 212 * sc), "Rep %d   Turf %d   Discern %d" % [int(Game.stats.reputation), Game.owned_count("brotherhood"), int(Game.stats.discernment)],
@@ -156,10 +176,17 @@ func _draw_overlay() -> void:
 		if not p.cam.is_position_behind(wp):
 			var sp := p.cam.unproject_position(wp)
 			overlay.draw_arc(sp, 22, 0, TAU, 4, Color(1.0, 0.3, 0.2), 3.0)
-	if Input.is_action_pressed("aim") and not p.in_vehicle():
+	if (Input.is_action_pressed("aim") and not p.in_vehicle()) or (p.in_vehicle() and Arsenal.get_def(wname).get("driveby", false)):
 		var c := s * 0.5
 		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			overlay.draw_line(c + d * 6, c + d * 15, Color.WHITE, 2.0)
+	if fade > 0.0:
+		overlay.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, fade))
+	if banner_t > 0.0:
+		var a := minf(1.0, banner_t * 2.0)
+		overlay.draw_rect(Rect2(0, s.y * 0.34, s.x, 130 * sc), Color(0, 0, 0, 0.5 * a))
+		_text(Vector2(0, s.y * 0.34 + 66 * sc), banner_title, fs.call(62), Color(banner_col, a), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+		_text(Vector2(0, s.y * 0.34 + 106 * sc), banner_sub, fs.call(22), Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if not dialogue.is_empty():
 		var box := Rect2(s.x * 0.14, s.y - 190, s.x * 0.72, 150)
 		overlay.draw_rect(box, Color(0.02, 0.07, 0.05, 0.93))

@@ -13,8 +13,8 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	main.menus.close()
 	main.new_game()
-	Game.weapons = ["fists", "pistol"]
-	Game.ammo = 100000
+	for id in Arsenal.ORDER:
+		Game.give(id, 100000)
 	var actions := ["move_forward", "move_back", "move_left", "move_right", "sprint", "jump", "crouch", "aim"]
 	var places := MapData.PLACES
 	for round in 500:
@@ -34,7 +34,7 @@ func _ready() -> void:
 			main.toggle_vehicle()
 		elif roll < 0.45:
 			p.cooldown = 0.0
-			Game.weapon = randi() % 2
+			Game.weapon = randi() % Game.weapons.size()
 			p.attack(randf() < 0.5)
 		elif roll < 0.6:
 			main.interact()

@@ -15,6 +15,13 @@ var speed := 1.4
 var cooldown := 0.0
 var down_time := 0.0
 var armed := false
+var weapon := "pistol"
+var stun := 0.0
+var angry := false
+var ride: Vehicle
+var ride_slot := 0
+var _strafe := 1.0
+var _strafe_t := 0.0
 var damage := 7.0
 var mission_tag := ""
 var label_name := ""
@@ -86,6 +93,19 @@ func _physics_process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
 	var want := Vector3.ZERO
 	var mode := "walk"
+	if stun > 0.0 and state != "down":  # picking themselves up off the road
+		stun -= delta
+		velocity = Vector3(0, -6.0, 0)
+		move_and_slide()
+		fig.animate(delta, 0.0, "down" if stun > 0.5 else "crouch")
+		if stun <= 0.0:
+			fig.rotation.x = 0.0
+			if angry and target != null and is_instance_valid(target):
+				state = "fight"
+		return
+	if state == "ride":
+		_ride(delta)
+		return
 	match state:
 		"down":
 			down_time += delta
@@ -113,6 +133,8 @@ func _physics_process(delta: float) -> void:
 				want = away.normalized() * 5.0
 		"follow":
 			var p: Node3D = world.player
+			if p.in_vehicle() and world.board(self, p.vehicle):
+				return
 			var foe: NPC = world.nearest_hostile(global_position, 12.0)
 			if foe != null and not p.in_vehicle():
 				engage(foe)
@@ -131,7 +153,7 @@ func _physics_process(delta: float) -> void:
 				var to := target.global_position - global_position
 				to.y = 0
 				var dist := to.length()
-				var reach := 16.0 if armed else 1.5
+				var reach := 1.5 if not armed else (9.0 if weapon == "shotgun" else 16.0)
 				if dist > 60.0:
 					target = null
 				elif dist > reach:
@@ -139,13 +161,19 @@ func _physics_process(delta: float) -> void:
 				else:
 					rotation.y = atan2(-to.x, -to.z)
 					mode = "aim" if armed else "walk"
+					if armed:  # shuffle sideways rather than stand still
+						_strafe_t -= delta
+						if _strafe_t <= 0.0:
+							_strafe_t = randf_range(0.6, 1.8)
+							_strafe = [-1.0, 0.0, 1.0][randi() % 3]
+						want = Vector3(-to.z, 0, to.x).normalized() * _strafe * 1.8
 					if cooldown <= 0.0:
 						_strike(dist)
 	velocity.x = want.x
 	velocity.z = want.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
 	if state != "down":
-		if want.length() > 0.1:
+		if want.length() > 0.1 and not (armed and state == "fight"):
 			rotation.y = lerp_angle(rotation.y, atan2(-want.x, -want.z), minf(1.0, delta * 8.0))
 		move_and_slide()
 		# never fall through terrain that has not streamed in yet
@@ -153,6 +181,8 @@ func _physics_process(delta: float) -> void:
 		if global_position.y < ground - 0.5:
 			global_position.y = ground
 			velocity.y = 0
+	if armed:
+		fig.set_weapon(weapon)
 	fig.gun.visible = armed and state == "fight"
 	fig.animate(delta, Vector2(want.x, want.z).length(), mode)
 
@@ -160,7 +190,7 @@ func _strike(dist: float) -> void:
 	if target == null:
 		return
 	if armed:
-		cooldown = randf_range(1.0, 1.7)
+		cooldown = randf_range(0.25, 0.5) if weapon == "smg" else randf_range(1.0, 1.7)
 		Audio.sfx("shot", -8.0)
 		world.tracer(global_position + Vector3(0, 1.4, 0), target.global_position + Vector3(0, 1.2, 0))
 		if randf() < clampf(0.75 - dist * 0.025, 0.15, 0.75):
@@ -170,3 +200,53 @@ func _strike(dist: float) -> void:
 		fig.punch()
 		Audio.sfx("punch", -6.0)
 		world.damage(target, damage, self)
+
+const SEATS := [Vector3(0.22, 0.0, -0.05), Vector3(-0.22, 0.0, 0.8), Vector3(0.22, 0.0, 0.8)]
+
+## Sit in the passenger seats and shoot back at anyone attacking.
+func _ride(delta: float) -> void:
+	var p: Node3D = world.player
+	if ride == null or not is_instance_valid(ride) or p.vehicle != ride:
+		leave_ride()
+		return
+	var slot: Vector3 = SEATS[ride_slot]
+	var local := Vector3(slot.x * ride.spec.w, ride.seat.y, ride.seat.z + slot.z)
+	if ride.cls() == "bike":
+		local = Vector3(0, 0.3, 0.55)
+	global_transform = Transform3D(Basis(Vector3.UP, ride.rotation.y), ride.global_transform * local)
+	fig.animate(delta, 0.0, "sit" if ride.cls() == "bike" else "drive")
+	cooldown = maxf(0.0, cooldown - delta)
+	var foe: NPC = world.nearest_hostile(global_position, 28.0)
+	fig.gun.visible = foe != null and armed
+	if foe != null and armed and cooldown <= 0.0:
+		cooldown = randf_range(0.5, 1.1)
+		Audio.sfx("shot", -8.0)
+		world.tracer(global_position + Vector3(0, 1.2, 0), foe.global_position + Vector3(0, 1.1, 0))
+		if randf() < 0.5:
+			world.damage(foe, damage + 6.0, self)
+
+func board_ride(v: Vehicle, slot: int) -> void:
+	ride = v
+	ride_slot = slot
+	state = "ride"
+	collision_layer = 0
+	collision_mask = 0
+	visible = true
+
+func leave_ride() -> void:
+	var at := global_position
+	if ride != null and is_instance_valid(ride):
+		at = ride.global_position + ride.global_transform.basis.x * (ride.spec.w * 0.5 + 0.9 + ride_slot * 0.4)
+	ride = null
+	state = "follow" if kind == "ally" else "walk"
+	collision_layer = 4
+	collision_mask = 1 | 8
+	global_position = at + Vector3(0, 0.3, 0)
+	rotation = Vector3(0, rotation.y, 0)
+
+## Thrown out of a car.
+func tumble(seconds: float, at_who: Node3D, fights: bool) -> void:
+	stun = seconds
+	target = at_who
+	angry = fights
+	state = "idle" if fights else "flee"

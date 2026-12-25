@@ -23,6 +23,8 @@ func _ready() -> void:
 	rng.seed = 7
 	_sfx["punch"] = _noise_burst(rng, 0.09, 0.5, 0.25)
 	_sfx["shot"] = _noise_burst(rng, 0.18, 0.8, 0.9)
+	_sfx["horn"] = _tone([392.0], 0.35)
+	_sfx["skid"] = _noise_burst(rng, 0.25, 0.25, 0.9)
 	_sfx["crash"] = _noise_burst(rng, 0.4, 0.7, 0.5)
 	_sfx["boom"] = _noise_burst(rng, 1.0, 0.9, 0.12)
 	_sfx["pickup"] = _tone([660.0, 990.0], 0.09)
