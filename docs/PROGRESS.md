@@ -6,7 +6,7 @@
 - Rebuilt Min-Hapi with seven jointed arms and hands.
 - Cloud, sun and star sky; frond and leaf foliage; lamp pools and headlight beams.
 - House porches and chimneys, rooftops, awnings, crossings, poles and wires, street furniture.
-- Frame cost in software rendering: about half the draw calls of 0.1, about three times the
+- Frame cost in software rendering: roughly 20-35% fewer draw calls than 0.1, two to five times the
   triangles (up to ~250,000). Not measured on a GPU.
 
 ## Working, and exercised by `tests/run_tests.gd`
