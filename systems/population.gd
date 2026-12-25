@@ -12,6 +12,8 @@ var max_parked := 8
 
 
 
+## Factory colours of the period: silvers, deep blues and reds, beiges.
+const PAINTS := ["b9bec6", "e4e2da", "17181c", "5a1b1f", "1c2f52", "2e4a3b", "8a7f66", "6d7783", "9c2b22", "284a6e", "4c3a2a", "c2a35a", "5d5f66", "31384a"]
 const CIVIL_CARS := ["amenti_civic", "harbor_saloon", "ibis_compact", "delta_wagon", "ferryman_cab", "sunday_deacon",
 	"redwater_brute", "coast_spider", "ashland_pickup", "harbor_van", "amenti_transit", "ankh_650", "sun_coast_drifter"]
 const CHATTER := {
@@ -37,7 +39,7 @@ func _pick(a: Array):
 func spawn_vehicle(id: String, pos: Vector3, yaw: float, col = null) -> Vehicle:
 	var v := Vehicle.new()
 	if col == null:
-		col = Color.from_hsv(randf(), randf_range(0.2, 0.75), randf_range(0.3, 0.9))
+		col = Color(PAINTS[randi() % PAINTS.size()])
 	v.setup(world, vehicle_spec(id), col)
 	add_child(v)
 	v.global_position = pos

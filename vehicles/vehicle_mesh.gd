@@ -3,6 +3,8 @@ extends RefCounted
 ## Builds shaped low-polygon vehicle bodies from the catalogue dimensions. Front is -z.
 
 const GLASS := Color(0.07, 0.11, 0.17)
+const TINT := Color(0.16, 0.24, 0.3)
+const LEATHER := Color(0.3, 0.2, 0.14)
 const DARK := Color(0.06, 0.06, 0.07)
 const CHROME := Color(0.72, 0.74, 0.78)
 const HEAD := Color(1.0, 0.96, 0.8)
@@ -115,6 +117,7 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 	zs.sort()
 	var nose_drop := 0.2 if shape in ["sports", "hover"] else (0.05 if heavy else 0.11)
 	var tail_drop := 0.02 if shape in ["sports", "muscle", "lowrider"] else 0.06
+	var seed: int = absi(hash(spec.id))
 	var sections := []
 	for z: float in zs:
 		var t: float = (z - front) / l
@@ -142,6 +145,7 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 		else:
 			sections.append(_section(z, yb, yt, wm, wm * 0.94))
 	shell(k, sections, col)
+	var glaze := Mats.glass()
 	# dark wheel wells and floor
 	if not hover:
 		var well_top := minf(belt - nose_drop - 0.12, wr * 1.9)
@@ -206,17 +210,21 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 		# curved windscreen: bulged through the middle column
 		var wm0 := _flat(0, belt - 0.02, z0 - 0.09)
 		var wm1 := _flat(0, roof_y - 0.06, z1 - 0.07)
-		k.cquad(paint, br, wm0, wm1, rr, GLASS)
-		k.cquad(paint, wm0, bl, rl, wm1, GLASS)
-		k.cquad(paint, tl, tr, er, el, GLASS if not heavy or is_bus else col)
-		k.cquad(paint, tr, br, rr, er, GLASS)                     # right glass
-		k.cquad(paint, bl, tl, el, rl, GLASS)                     # left glass
+		k.cquad(glaze, br, wm0, wm1, rr, TINT)
+		k.cquad(glaze, wm0, bl, rl, wm1, TINT)
+		k.cquad(glaze if not heavy or is_bus else paint, tl, tr, er, el, TINT if not heavy or is_bus else col)
+		k.cquad(glaze, tr, br, rr, er, TINT)                     # right glass
+		k.cquad(glaze, bl, tl, el, rl, TINT)                     # left glass
 		# roof with a slight crown
 		var roofsec := []
 		for z: float in [z1 - 0.04, (z1 + z2) * 0.5, z2 + 0.04]:
 			var lift := 0.025 if z == (z1 + z2) * 0.5 else 0.0
 			roofsec.append(_section(z, roof_y - 0.1, roof_y + lift, tw * 1.03, tw * 0.95))
-		shell(k, roofsec, col)
+		var roof_col := col
+		if shape in ["lowrider", "sedan"] and seed % 3 == 0 and not spec.get("light_bar", false):
+			roof_col = Color(0.88, 0.85, 0.76) if seed % 2 == 0 else Color(0.09, 0.08, 0.08)  # two-tone or vinyl top
+		shell(k, roofsec, roof_col, matte if roof_col != col else paint)
+		_interior(k, v, shape, w, belt, roof_y, z0, z3, cz, cab_len)
 		# pillars
 		for side in [-1.0, 1.0]:
 			k.tube(paint, _flat(side * bw, belt - 0.02, z0), _flat(side * tw, roof_y - 0.07, z1), 0.035, col, 5)
@@ -267,25 +275,10 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 			for x in [-hw - 0.04, hw + 0.04]:
 				k.cbox(paint, _flat(x, sill + 0.14, l * 0.24), Vector3(0.13, 0.3, l * 0.4), col.darkened(0.2))
 				k.tube(glow, _flat(x, sill + 0.14, l * 0.44), _flat(x, sill + 0.14, l * 0.49), 0.12, Color(0.4, 0.9, 1.0), 8)
-	# --- front and rear furniture ---
-	var lamp_y := belt - nose_drop - 0.17
-	var fz := front - 0.012
-	k.cbox(matte, _flat(0, lamp_y - 0.02, fz), Vector3(w * 0.36, 0.17, 0.05), DARK)
-	for i in 4:
-		k.cbox(matte, _flat(0, lamp_y - 0.08 + i * 0.042, fz - 0.028), Vector3(w * 0.34, 0.014, 0.012), CHROME)
-	for side in [-1.0, 1.0]:
-		var x: float = side * w * 0.3
-		k.cbox(matte, _flat(x, lamp_y, fz + 0.01), Vector3(0.32, 0.16, 0.05), CHROME)
-		k.cbox(glow, _flat(x, lamp_y, fz - 0.018), Vector3(0.25, 0.11, 0.02), HEAD)
-		k.cbox(glow, _flat(side * w * 0.42, lamp_y - 0.02, fz + 0.03), Vector3(0.08, 0.08, 0.04), AMBER)
-		var tw_x: float = side * w * 0.32
-		var tail_h := 0.26 if shape in ["van", "bus"] else 0.12
-		k.cbox(glow, _flat(tw_x, belt - tail_drop - 0.17, back + 0.015), Vector3(0.3 if tail_h < 0.2 else 0.14, tail_h, 0.03), TAIL)
-	for z in [front - 0.03, back + 0.03]:
-		k.cbox(matte, _flat(0, sill + 0.09, z), Vector3(w * 0.95, 0.15, 0.13), CHROME if shape in ["lowrider", "sedan", "muscle", "open", "truck"] else DARK)
-	k.cbox(matte, _flat(0, sill + 0.11, back + 0.1), Vector3(0.36, 0.13, 0.015), Color(0.9, 0.88, 0.6))
-	k.cbox(matte, _flat(0, sill + 0.11, front - 0.1), Vector3(0.36, 0.13, 0.015), Color(0.9, 0.88, 0.6))
-	k.tube(matte, _flat(w * 0.28, sill - 0.02, back - 0.3), _flat(w * 0.28, sill - 0.02, back + 0.12), 0.05, CHROME.darkened(0.3), 6)
+	# --- front and rear fascia, built to fit the end sections ---
+	_fascia(k, v, sections[0], sections[-1], front, back, sill, seed)
+	_details(k, v, shape, seed, {"hw": hw, "belt": belt, "sill": sill, "front": front, "back": back, "z0": z0, "z3": z3,
+		"z1": z1, "z2": z2, "roof": roof_y, "bw": bw, "tw": tw, "cz": cz, "axles": axles, "arch": arch, "hood": hood_y})
 	# side trim: chrome strip, door seams, handles
 	var side_x := hw * 0.992
 	for side in [-1.0, 1.0]:
@@ -311,6 +304,198 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 		for z: float in axles:
 			for x in [-hw + 0.1, hw - 0.1]:
 				v.add_wheel(Vector3(x, wr, z), wr, width, style)
+
+## Seats, dashboard, steering wheel and parcel shelf, seen through the glass.
+static func _interior(k: MeshKit, v: Vehicle, shape: String, w: float, belt: float, roof_y: float, z0: float, z3: float, cz: float, cab_len: float) -> void:
+	var m := Mats.vcol()
+	var seat_z := z0 + minf(cab_len * 0.42, 1.25)
+	var back_top := minf(belt + 0.34, roof_y - 0.2)
+	v.seat = Vector3(-w * 0.21, roof_y - 1.56, seat_z - 0.12)
+	k.cbox(m, _flat(0, belt + 0.035, z0 + 0.12), Vector3(w * 0.78, 0.09, 0.24), DARK)          # dashboard
+	for x in [-0.12, 0.04]:
+		k.cbox(Mats.vglow(), _flat(-w * 0.2 + x, belt + 0.085, z0 + 0.22), Vector3(0.09, 0.025, 0.02), Color(0.5, 0.8, 0.45))
+	var wheel_c := _flat(-w * 0.21, belt + 0.11, z0 + 0.36)
+	for i in 10:
+		var a := TAU * i / 10.0
+		var b := TAU * (i + 1) / 10.0
+		k.tube(m, wheel_c + Vector3(cos(a) * 0.17, sin(a) * 0.15, -sin(a) * 0.05), wheel_c + Vector3(cos(b) * 0.17, sin(b) * 0.15, -sin(b) * 0.05), 0.018, DARK, 4)
+	var rows := [seat_z]
+	if shape in ["sedan", "lowrider", "hover"] and z3 - seat_z > 1.0:
+		rows.append(seat_z + 0.82)
+	if shape == "bus":
+		rows.clear()
+		var z := z0 + 0.8
+		while z < z3 - 0.3:
+			rows.append(z)
+			z += 0.9
+		v.seat = Vector3(-w * 0.26, belt - 0.62, z0 + 0.55)
+	for z: float in rows:
+		for x in [-w * 0.21, w * 0.21]:
+			k.cbox(m, _flat(x, (belt + back_top) * 0.5 - 0.04, z + 0.16), Vector3(w * 0.3, maxf(0.14, back_top - belt), 0.13), LEATHER, Basis(Vector3.RIGHT, 0.14))
+			k.cbox(m, _flat(x, back_top + 0.05, z + 0.21), Vector3(w * 0.14, 0.13, 0.1), LEATHER.darkened(0.2))
+	k.cbox(m, _flat(0, belt + 0.025, z3 - 0.14), Vector3(w * 0.72, 0.03, 0.24), DARK)          # parcel shelf
+
+static func _fascia(k: MeshKit, v: Vehicle, nose: Array, tail: Array, front: float, back: float, sill: float, seed: int) -> void:
+	var spec: Dictionary = v.spec
+	var shape: String = spec.shape
+	var m := Mats.vcol()
+	var ends := []
+	for sec in [nose, tail]:
+		var lo := 1e9
+		var hi := -1e9
+		var half := 0.0
+		for p: Vector3 in sec:
+			lo = minf(lo, p.y)
+			hi = maxf(hi, p.y)
+			half = maxf(half, absf(p.x))
+		ends.append([lo, maxf(hi, lo + 0.22), half])
+	var bumper_chrome := shape in ["lowrider", "sedan", "muscle", "open", "truck", "tow"]
+	var classic := shape in ["lowrider", "muscle"] or seed % 2 == 0
+	# front: grille between two lamps
+	var lo: float = ends[0][0]
+	var hi: float = ends[0][1]
+	var half: float = ends[0][2]
+	var mid := (lo + hi) * 0.5 + 0.02
+	var lh := clampf((hi - lo) * 0.66, 0.13, 0.24)
+	var fz := front - 0.012
+	var grille: Rect2 = [CarDecals.GRILLE_BARS, CarDecals.GRILLE_MESH, CarDecals.GRILLE_SPLIT][seed % 3]
+	CarDecals.face(k, CarDecals.matte(), _flat(0, mid, fz), half * 0.95, lh, -1.0, grille)
+	var head: Rect2 = CarDecals.HEAD_ROUND if classic else CarDecals.HEAD_SQUARE
+	for side in [-1.0, 1.0]:
+		CarDecals.face(k, CarDecals.lit(), _flat(side * half * 0.72, mid, fz - 0.004), half * 0.44, lh * 0.95, -1.0, head)
+		k.cbox(Mats.vglow(), _flat(side * half * 0.86, lo + 0.04, fz), Vector3(half * 0.2, 0.06, 0.03), AMBER)
+	if shape in ["lowrider", "sedan"]:
+		CarDecals.face(k, CarDecals.matte(), _flat(0, hi - 0.01, fz - 0.006), 0.09, 0.09, -1.0, CarDecals.BADGE)
+	# rear: lamps and number plate
+	var rlo: float = ends[1][0]
+	var rhi: float = ends[1][1]
+	var rhalf: float = ends[1][2]
+	var rmid := (rlo + rhi) * 0.5 + 0.02
+	var rz := back + 0.012
+	var tall := shape in ["van", "bus"]
+	var tail_r: Rect2 = CarDecals.TAIL_TALL if tall else (CarDecals.TAIL_ROUND if classic else CarDecals.TAIL_BAR)
+	for side in [-1.0, 1.0]:
+		var size := Vector2(0.16, 0.5) if tall else Vector2(rhalf * 0.52, clampf((rhi - rlo) * 0.6, 0.12, 0.22))
+		var x: float = side * (rhalf * 0.66 if not tall else rhalf - 0.12)
+		var r := tail_r
+		if side < 0.0 and tail_r == CarDecals.TAIL_BAR:  # mirror so the indicator stays outboard
+			r = Rect2(tail_r.end.x, tail_r.position.y, -tail_r.size.x, tail_r.size.y)
+		CarDecals.face(k, CarDecals.lit(), _flat(x, rmid + (0.3 if tall else 0.0), rz), size.x, size.y, 1.0, r)
+	var plate := CarDecals.plate(0 if spec.id == "grove_regal" else seed)
+	CarDecals.face(k, CarDecals.matte(), _flat(0, rmid, rz + 0.004), 0.44, 0.147, 1.0, plate)
+	# bumpers: the front one hangs loose once the car is battered
+	var bk := MeshKit.new()
+	var bcol := CHROME if bumper_chrome else DARK
+	var paint := Mats.paint() if bumper_chrome else m
+	bk.cbox(paint, Vector3.ZERO, Vector3(half * 2.0 + 0.1, 0.13, 0.13), bcol)
+	for side in [-1.0, 1.0]:
+		bk.cbox(paint, Vector3(side * (half + 0.03), 0, 0.14), Vector3(0.1, 0.13, 0.28), bcol)
+		bk.cbox(m, Vector3(side * half * 0.5, 0.01, -0.07), Vector3(0.07, 0.15, 0.04), DARK)
+	CarDecals.face(bk, CarDecals.matte(), Vector3(0, 0, -0.072), 0.4, 0.125, -1.0, plate)
+	v.bumper = bk.attach(v.body_root, false)
+	v.bumper.position = _flat(0, lo - 0.01, front - 0.04)
+	k.cbox(paint, _flat(0, rlo - 0.01, back + 0.04), Vector3(rhalf * 2.0 + 0.1, 0.13, 0.13), bcol)
+	for side in [-1.0, 1.0]:
+		k.cbox(paint, _flat(side * (rhalf + 0.03), rlo - 0.01, back - 0.1), Vector3(0.1, 0.13, 0.28), bcol)
+	for side in ([-1.0, 1.0] if shape in ["muscle", "sports"] else [1.0]):
+		var p := _flat(side * rhalf * 0.56, maxf(0.14, rlo - 0.1), back - 0.25)
+		k.tube(m, p, p + Vector3(0, 0, 0.37), 0.055, CHROME.darkened(0.25), 8)
+		k.tube(m, p + Vector3(0, 0, 0.371), p + Vector3(0, 0, 0.375), 0.037, DARK, 8)
+
+## Wipers, shut lines, arch lips and the odds and ends that set one model apart from another.
+static func _details(k: MeshKit, v: Vehicle, shape: String, seed: int, d: Dictionary) -> void:
+	var m := Mats.vcol()
+	var paint := Mats.paint()
+	var col: Color = v.color
+	var seam := col.darkened(0.65)
+	var hw: float = d.hw
+	var belt: float = d.belt
+	var front: float = d.front
+	var back: float = d.back
+	var z0: float = d.z0
+	var z3: float = d.z3
+	var open := shape == "open"
+	# wheel arch lips
+	if shape != "hover":
+		var wr: float = v.spec.get("wheel", 0.36)
+		for az: float in d.axles:
+			for side in [-1.0, 1.0]:
+				var prev := Vector3.ZERO
+				for i in 9:
+					var a := PI * (0.04 + 0.92 * i / 8.0)
+					var p := _flat(side * (hw * 1.005), wr + sin(a) * wr * 1.14, az + cos(a) * d.arch * 1.02)
+					if i > 0:
+						k.tube(m, prev, p, 0.032 if shape in ["truck", "tow"] else 0.02, DARK if seed % 2 == 0 or shape in ["truck", "tow"] else col.darkened(0.25), 4)
+					prev = p
+	if not open:
+		# wipers and window surround
+		for x in [-hw * 0.42, hw * 0.18]:
+			var a := _flat(x, belt + 0.03, z0 - 0.085)
+			var t: float = 0.3
+			k.tube(m, a, _flat(x + hw * 0.34, lerpf(belt, d.roof, t) - 0.02, lerpf(z0, d.z1, t) - 0.095), 0.011, DARK, 4)
+		var trim := CHROME if shape in ["lowrider", "sedan", "muscle", "bus"] else DARK
+		for side in [-1.0, 1.0]:
+			k.tube(m, _flat(side * (d.bw + 0.012), belt + 0.005, z0), _flat(side * (d.bw + 0.012), belt + 0.005, z3), 0.016, trim, 4)
+			k.tube(m, _flat(side * (d.tw + 0.012), d.roof - 0.075, d.z1), _flat(side * (d.tw + 0.012), d.roof - 0.075, d.z2), 0.014, trim, 4)
+	# bonnet and boot shut lines, fuel flap
+	var hood: float = d.hood
+	for side in [-1.0, 1.0]:
+		k.tube(m, _flat(side * hw * 0.64, belt - 0.085, front + 0.34), _flat(side * hw * 0.68, belt - 0.004, z0 - 0.12), 0.007, seam, 3)
+	k.tube(m, _flat(-hw * 0.64, belt - 0.085, front + 0.34), _flat(hw * 0.64, belt - 0.085, front + 0.34), 0.007, seam, 3)
+	if shape in ["sedan", "lowrider", "muscle", "sports", "hover"]:
+		k.tube(m, _flat(-hw * 0.66, belt + 0.012, z3 + 0.1), _flat(hw * 0.66, belt + 0.012, z3 + 0.1), 0.007, seam, 3)
+		k.cbox(m, _flat(hw * 0.998, belt - 0.14, lerpf(z3, back, 0.55)), Vector3(0.012, 0.14, 0.16), seam)
+		k.cbox(paint, _flat(hw * 1.004, belt - 0.14, lerpf(z3, back, 0.55)), Vector3(0.012, 0.11, 0.13), col.lightened(0.08))
+	# rocker panels
+	if shape != "hover":
+		for side in [-1.0, 1.0]:
+			k.cbox(m, _flat(side * hw * 0.93, d.sill + 0.01, 0.0), Vector3(0.08, 0.1, (back - front) * 0.4), DARK)
+	# model-to-model variety
+	if shape in ["muscle", "sports"] and seed % 2 == 0:
+		var stripe := Color(0.93, 0.93, 0.9) if col.get_luminance() < 0.6 else Color(0.08, 0.08, 0.09)
+		for x in [-0.2, 0.2]:
+			k.cbox(paint, _flat(x, d.roof + 0.028, (d.z1 + d.z2) * 0.5), Vector3(0.14, 0.012, d.z2 - d.z1), stripe)
+			k.cbox(paint, _flat(x, belt - 0.016, (front + 0.4 + z0 - 0.2) * 0.5), Vector3(0.14, 0.012, z0 - front - 0.6), stripe, Basis(Vector3.RIGHT, -0.05))
+	if shape == "sedan" and v.spec.get("cab", 0.46) >= 0.55 and not v.spec.get("light_bar", false):  # wagons carry a rack
+		for side in [-1.0, 1.0]:
+			k.tube(m, _flat(side * d.tw * 0.8, d.roof + 0.09, d.z1 + 0.1), _flat(side * d.tw * 0.8, d.roof + 0.09, d.z2 - 0.1), 0.025, DARK, 5)
+		for i in 3:
+			var z := lerpf(d.z1 + 0.2, d.z2 - 0.2, i / 2.0)
+			k.tube(m, _flat(-d.tw * 0.8, d.roof + 0.09, z), _flat(d.tw * 0.8, d.roof + 0.09, z), 0.02, DARK, 4)
+	if v.spec.id == "ferryman_cab":
+		k.cbox(Mats.vglow(), _flat(0, d.roof + 0.13, d.cz), Vector3(0.6, 0.18, 0.24), Color(1.0, 0.8, 0.15))
+		for side in [-1.0, 1.0]:
+			for i in 10:
+				k.cbox(m, _flat(side * hw * 1.012, belt - 0.24 - (i % 2) * 0.06, -0.6 + i * 0.12), Vector3(0.012, 0.06, 0.12), DARK)
+	if v.spec.get("light_bar", false) and shape == "sedan":  # VIGIL livery: pale doors and the watching eye
+		for side in [-1.0, 1.0]:
+			k.cbox(paint, _flat(side * hw * 1.012, belt - 0.27, d.cz - 0.1), Vector3(0.012, 0.32, 1.7), Color(0.9, 0.91, 0.94))
+			k.cbox(m, _flat(side * hw * 1.022, belt - 0.27, d.cz - 0.1), Vector3(0.012, 0.16, 0.3), Color(0.1, 0.12, 0.3))
+			k.cbox(Mats.vglow(), _flat(side * hw * 1.03, belt - 0.27, d.cz - 0.1), Vector3(0.012, 0.06, 0.08), Color(1.0, 0.3, 0.2))
+	if shape in ["truck", "tow"]:
+		for side in [-1.0, 1.0]:
+			k.cbox(m, _flat(side * (hw - 0.14), d.sill - 0.05, back - 0.12), Vector3(0.3, 0.34, 0.05), DARK)
+	if seed % 3 != 1 and not open and shape not in ["bus", "hover"]:
+		k.tube(m, _flat(hw * 0.8, belt, z0 - 0.3), _flat(hw * 0.84, belt + 0.62, z0 - 0.14), 0.007, DARK, 3)  # aerial
+	# windscreen cracks, shown only when badly damaged
+	if not open:
+		var ck := MeshKit.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed
+		var pale := Color(0.82, 0.86, 0.9)
+		var at := func(x: float, t: float) -> Vector3: return _flat(x, lerpf(belt, d.roof - 0.07, t), lerpf(z0, d.z1, t) - 0.1)
+		for i in 9:
+			var a := TAU * i / 9.0 + rng.randf() * 0.4
+			var x := -hw * 0.34
+			var t := 0.5
+			for j in 3:
+				var nx := x + cos(a) * rng.randf_range(0.06, 0.16)
+				var nt := clampf(t + sin(a) * rng.randf_range(0.1, 0.22), 0.04, 0.96)
+				ck.tube(Mats.vcol(), at.call(x, t), at.call(nx, nt), 0.0055, pale, 3)
+				x = nx
+				t = nt
+		v.cracks = ck.attach(v.body_root, false)
+		v.cracks.visible = false
 
 ## Cached wheel: rounded tyre, dished rim, spokes, hub.
 static func wheel(r: float, width: float, style: String) -> ArrayMesh:

@@ -326,3 +326,6 @@ static func textured(tex: Texture2D) -> ShaderMaterial:
 	m.set_shader_parameter("glow", 0.06)
 	m.set_shader_parameter("night_glow", 0.0)
 	return m
+
+static func glass() -> ShaderMaterial:
+	return _shader_mat("_glass", "res://gfx/shaders/glass.gdshader")

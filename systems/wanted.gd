@@ -128,6 +128,7 @@ func _reinforce(ppos: Vector3, seen: bool) -> void:
 		var c: Vehicle = world.population.spawn_vehicle(id, Vector3(b.x + side.x * 80.0, 0.3, b.y + 3.2), side.x * PI * 0.5, Color(0.9, 0.92, 0.95) if level < 4 else Color(0.08, 0.08, 0.12))
 		c.driver = "ai"
 		c.chase = world.player
+		c.set_rider(true)
 		cruisers.append(c)
 	for u in units:
 		if u.state != "fight":

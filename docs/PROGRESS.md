@@ -1,4 +1,14 @@
-# Progress (version 0.4)
+# Progress (version 0.5)
+
+## New in 0.5: car detail
+- See-through glass with seats, dashboard, steering wheel; drivers visible in traffic and police cars.
+- Painted grilles, headlamps, tail lamps, badges and number plates.
+- Wipers, window trim, shut lines, arch lips, aerials and twin exhausts.
+- Variety within a type: two-tone and vinyl roofs, racing stripes, roof racks, taxi sign, VIGIL livery.
+- Below 60% health the windscreen cracks and the front bumper hangs loose.
+- Traffic uses a palette of period factory colours.
+
+Doors do not open, there are no dents, and boats, aircraft and bikes did not get this pass.
 
 ## New in 0.4: a closer sixth-generation console look (original art, no third-party assets)
 - Painted 256 x 256 character textures: faces, stubble, tattoos, shirts, jeans, sneakers.

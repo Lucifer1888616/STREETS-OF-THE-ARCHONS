@@ -94,6 +94,7 @@ func showroom() -> void:
 	cam.global_position = Vector3(-1061.5, 1.7, 3103.5)
 	cam.global_transform.basis = Basis(Vector3.UP, -0.1) * Basis(Vector3.RIGHT, -0.16)
 	await shot("12_lowrider_close")
+	await car_studies(shown)
 	for veh in shown:
 		veh.queue_free()
 	await frames(3)
@@ -118,6 +119,38 @@ func showroom() -> void:
 	main.player.visible = true
 	main.player.set_physics_process(true)
 	main.hud.visible = true
+
+## Close views of front, rear, side with a driver, and a battered car.
+func car_studies(shown: Array) -> void:
+	for veh in shown:
+		veh.visible = false
+		veh.global_position.y += 60.0
+		veh.set_physics_process(false)
+	var cam: Camera3D = main.player.cam
+	var at := Vector3(-1056, 0.05, 3098)
+	var list := [["grove_regal", "0e6b3a"], ["harbor_saloon", "b9bec6"], ["ferryman_cab", "d9a514"], ["vigil_patrol", "17181c"], ["redwater_brute", "9c2b22"]]
+	for i in list.size():
+		var car: Vehicle = main.population.spawn_vehicle(list[i][0], at, 0.0, Color(list[i][1]))
+		car.driver = "ai"
+		car.set_rider(true)
+		car.set_physics_process(false)
+		for view_def in [["front", Vector3(-2.6, 1.6, -4.6)], ["rear", Vector3(2.4, 1.7, 4.8)], ["side", Vector3(-5.6, 1.35, -0.2)]]:
+			if (i > 0 and view_def[0] == "rear" and i != 2) or (i == 0 and view_def[0] == "nothing"):
+				continue
+			cam.fov = 45.0
+			cam.look_at_from_position(at + view_def[1], at + Vector3(0, 0.7, 0))
+			await shot("car_%s_%s" % [list[i][0], view_def[0]])
+		if i == 1:
+			car.health = 30.0
+			car._animate(0.016)
+			cam.look_at_from_position(at + Vector3(-2.4, 1.6, -4.4), at + Vector3(0, 0.7, 0))
+			await shot("car_damaged")
+		car.queue_free()
+		await frames(3)
+	cam.fov = 68.0
+	for veh in shown:
+		veh.visible = true
+		veh.global_position.y -= 60.0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()

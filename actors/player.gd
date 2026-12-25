@@ -16,6 +16,7 @@ var crouching := false
 var meditating := false
 var climbing := 0.0
 var cooldown := 0.0
+var look: Dictionary = {}
 var frozen := false
 var _climb_from := Vector3.ZERO
 var _climb_to := Vector3.ZERO
@@ -52,8 +53,9 @@ const OUTFITS := {
 }
 
 func wear(id: String) -> void:
-	var look: Dictionary = OUTFITS.get(id, OUTFITS.street).duplicate()
-	look.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": 1.08})
+	var chosen: Dictionary = OUTFITS.get(id, OUTFITS.street).duplicate()
+	chosen.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": 1.08})
+	look = chosen
 	fig.dress(look)
 
 func in_vehicle() -> bool:

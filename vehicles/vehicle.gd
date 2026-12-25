@@ -15,6 +15,9 @@ var wheels: Array[Node3D] = []
 var rotor: Node3D
 var rider: Humanoid
 var beam: MeshInstance3D
+var bumper: MeshInstance3D
+var cracks: MeshInstance3D
+var seat := Vector3(0, 0.25, 0.1)  # where the driver sits
 var smoke: CPUParticles3D
 var wrecked := false
 var ambient := false      # spawned by traffic/parking, may be despawned
@@ -64,6 +67,8 @@ func cam_distance() -> float:
 
 func _model() -> void:
 	var k := MeshKit.new()
+	bumper = null
+	cracks = null
 	match spec.shape:
 		"bike", "pedal":
 			VehicleMesh.bike(k, self)
@@ -99,8 +104,11 @@ func _model() -> void:
 	smoke.initial_velocity_min = 1.0
 	smoke.initial_velocity_max = 2.0
 	smoke.gravity = Vector3(0, 0.5, 0)
-	var puff := BoxMesh.new()
-	puff.size = Vector3(0.35, 0.35, 0.35)
+	var puff := SphereMesh.new()
+	puff.radius = 0.2
+	puff.height = 0.4
+	puff.radial_segments = 7
+	puff.rings = 3
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.albedo_color = Color(0.2, 0.2, 0.2, 0.5)
@@ -136,13 +144,21 @@ func repaint(c: Color) -> void:
 	_model()
 
 func set_rider(on: bool) -> void:
-	var exposed: bool = spec.shape in ["bike", "pedal", "open"]
+	# boats and aircraft keep their pilots out of sight
+	var exposed: bool = cls() in ["car", "bike"]
 	if on and exposed and rider == null:
 		rider = Humanoid.new()
 		add_child(rider)
-		rider.dress({"top": "1f7a48"} if driver == "player" else {"top": "8a8f99", "style": "short"})
-		rider.position = Vector3(0, 0.25, 0.1)
-		rider.animate(0.0, 0.0, "sit")
+		if driver == "player" and world != null:
+			rider.dress(world.player.look)
+		else:
+			rider.dress(Looks.make("police" if spec.category == "Emergency" else "civilian", ""))
+		rider.position = seat
+		if spec.shape == "open":
+			rider.position = Vector3(-spec.w * 0.22, 0.05, spec.l * 0.08)
+		elif cls() == "bike":
+			rider.position = Vector3(0, 0.25, 0.1)
+		rider.animate(0.0, 0.0, "sit" if cls() == "bike" or spec.shape == "open" else "drive")
 	elif not on and rider != null:
 		rider.queue_free()
 		rider = null
@@ -280,4 +296,10 @@ func _animate(delta: float) -> void:
 	body_root.rotation.z = lean * (-0.35 if cls() == "bike" else 0.05) * -1.0
 	if beam != null:
 		beam.visible = driver != "" and not wrecked
+	var battered := health < 60.0
+	if cracks != null:
+		cracks.visible = battered
+	if bumper != null:
+		bumper.rotation.z = 0.16 if battered else 0.0
+		bumper.rotation.y = 0.06 if health < 35.0 else 0.0
 	smoke.emitting = health < 45.0

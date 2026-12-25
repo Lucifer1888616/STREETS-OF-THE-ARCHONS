@@ -67,6 +67,7 @@ func _ready() -> void:
 	await test_systems()
 	await test_extras()
 	await test_landmarks()
+	await test_car_detail()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -614,3 +615,27 @@ func test_landmarks() -> void:
 			unfound.append(p.id)
 	check(lost.is_empty(), "solid ground at every landmark %s" % str(lost))
 	check(unfound.is_empty(), "every landmark can be discovered %s" % str(unfound))
+
+func test_car_detail() -> void:
+	print("car detail")
+	await quiet()
+	main._place_player(Vector3(-1056, 0.3, 3050))
+	await frames(10)
+	var v: Vehicle = main.population.spawn_vehicle("harbor_saloon", Vector3(-1056, 0.3, 3040), 0.0)
+	await frames(10)
+	check(v.bumper != null and v.cracks != null and not v.cracks.visible, "an intact car shows no damage")
+	v.health = 30.0
+	await frames(3)
+	check(v.cracks.visible and v.bumper.rotation.z > 0.1, "a battered car cracks and drops its bumper")
+	v.repaint(Color.RED)
+	await frames(3)
+	check(v.cracks.visible, "damage survives a repaint")
+	v.health = 100.0
+	main.enter_vehicle(v)
+	await frames(3)
+	check(v.rider != null and v.rider.position.x < 0.0, "the player sits in the driver's seat")
+	main.exit_vehicle()
+	await frames(3)
+	check(v.rider == null, "the seat empties on leaving")
+	v.queue_free()
+	await frames(3)

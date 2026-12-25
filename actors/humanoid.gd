@@ -282,7 +282,7 @@ func punch() -> void:
 func _bend(bone: int, euler: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(euler))
 
-## mode: walk, sit, swim, meditate, aim, crouch, down. +x bends a limb forward.
+## mode: walk, sit, drive, swim, meditate, aim, crouch, down. +x bends a limb forward.
 func animate(delta: float, speed: float, mode := "walk") -> void:
 	if skeleton == null:
 		return
@@ -308,6 +308,12 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			knees = [-1.35, -1.35]
 			arms = [Vector3(0.7, 0, -0.1), Vector3(0.7, 0, 0.1)]
 			elbows = [0.65, 0.65]
+		"drive":
+			hips.y = 0.56
+			legs = [Vector3(1.52, 0, -0.04), Vector3(1.52, 0, 0.04)]
+			knees = [-0.12, -0.12]
+			arms = [Vector3(0.85, 0, -0.05), Vector3(0.85, 0, 0.05)]
+			elbows = [0.55, 0.55]
 		"meditate":
 			hips.y = 0.22 + sin(phase) * 0.012
 			legs = [Vector3(1.45, 0.95, 0), Vector3(1.45, -0.95, 0)]
