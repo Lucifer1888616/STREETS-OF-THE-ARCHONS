@@ -109,6 +109,11 @@ func apply() -> void:
 	sm.set_shader_parameter("sun_color", sun.light_color)
 	sm.set_shader_parameter("night", dark)
 	sm.set_shader_parameter("cloud_cover", {"rain": 0.85, "haze": 0.6}.get(Game.weather, 0.42))
+	# hazy, smog-warmed horizon by day
+	var warm := (1.0 - dark) * (1.0 - overcast)
+	hor = hor.lerp(Color(0.95, 0.72, 0.48), 0.22 * warm)
+	sm.set_shader_parameter("horizon_color", hor)
+	RenderingServer.global_shader_parameter_set("grade_tint", Color(1.045, 1.0, 0.925).lerp(Color(0.92, 0.95, 1.1), dark))
 	env.fog_light_color = hor
 	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0
 	env.fog_depth_end = far * MapData.CHUNK * (0.95 - overcast * 0.4)

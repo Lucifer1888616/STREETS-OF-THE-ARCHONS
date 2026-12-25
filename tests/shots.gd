@@ -59,6 +59,23 @@ func showroom() -> void:
 	await shot("09_people")
 	cam.global_position = Vector3(-1059.6, 1.7, 3102.0)
 	await shot("10_faces")
+	cam.global_position = Vector3(-1060.2, 1.68, 3100.75)
+	cam.global_transform.basis = Basis(Vector3.RIGHT, -0.03)
+	await shot("10b_face")
+	for n in people:
+		n.queue_free()
+	await frames(2)
+	people = []
+	for i in 8:
+		var n: NPC = main.population.spawn_npc(Vector3(-1059.5 + i * 1.0, 0.05, 3100), "civilian")
+		n.fig.dress(Looks._civilians()[i * 3])
+		n.state = "idle"
+		n.rotation.y = PI
+		people.append(n)
+	cam.global_position = Vector3(-1056, 1.35, 3104.2)
+	cam.global_transform.basis = Basis(Vector3.RIGHT, -0.08)
+	await frames(10)
+	await shot("10c_civilians")
 	for n in people:
 		n.queue_free()
 	var line := [["grove_regal", -5.0, 3098.0], ["serpent_gt", -1.8, 3096.0], ["violet_ray", 1.8, 3096.0], ["ashland_pickup", 5.4, 3098.0],

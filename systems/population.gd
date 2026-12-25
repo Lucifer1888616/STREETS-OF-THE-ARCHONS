@@ -10,8 +10,8 @@ var max_peds := 22
 var max_traffic := 10
 var max_parked := 8
 
-const SKINS := ["8a5a3c", "c99a78", "5c3a28", "e0b898", "a8744e"]
-const TOPS := ["b8b2a4", "3d6a9a", "d9d4c8", "7a5540", "4a4f58", "c06a30", "2f7f86"]
+
+
 const CIVIL_CARS := ["amenti_civic", "harbor_saloon", "ibis_compact", "delta_wagon", "ferryman_cab", "sunday_deacon",
 	"redwater_brute", "coast_spider", "ashland_pickup", "harbor_van", "amenti_transit", "ankh_650", "sun_coast_drifter"]
 const CHATTER := {
@@ -47,21 +47,7 @@ func spawn_vehicle(id: String, pos: Vector3, yaw: float, col = null) -> Vehicle:
 
 func spawn_npc(pos: Vector3, kind: String, faction := "") -> NPC:
 	var n := NPC.new()
-	var look := {"skin": _pick(SKINS), "top": _pick(TOPS), "pants": _pick(["2b3548", "4a4038", "1f1f24"]),
-		"style": _pick(["short", "cap", "long", "bald"]), "accent": _pick(TOPS)}
-	match kind:
-		"gang", "ally":
-			look.merge(Game.factions[faction].look, true)
-		"police":
-			look = {"skin": _pick(SKINS), "top": "1b2a4a", "pants": "141c30", "accent": "1b2a4a", "style": "cap"}
-		"pilgrim":
-			look.merge({"top": "ede9dc", "pants": "ddd8c8", "style": "hood"}, true)
-		"worker":
-			look.merge({"top": "d9861c", "accent": "e8c020", "style": "cap"}, true)
-		"tourist":
-			look.merge({"top": "d8506a", "pants": "b9a87e"}, true)
-		"alien":
-			look = {"skin": "cfd9ec", "top": "8a94a8", "pants": "606a80", "hair": "e8ecf4", "style": "long", "accent": "6fd8ff"}
+	var look := Looks.make(kind, faction)
 	n.setup(world, look, kind, faction)
 	add_child(n)
 	n.global_position = pos

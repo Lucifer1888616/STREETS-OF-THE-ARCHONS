@@ -11,6 +11,7 @@ const JOINT := [Vector3(0, 0.94, 0), Vector3(0, 1.0, 0), Vector3(0, 1.54, 0),
 
 static var _boxes := {}
 static var _bodies := {}  # look -> [ArrayMesh, Skin]
+# shared so that a crowd reuses a bounded set of painted textures
 
 var skeleton: Skeleton3D
 var gun: MeshInstance3D
@@ -53,21 +54,25 @@ class Skinner:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
+	var t := PackedVector2Array()
 	var b := PackedInt32Array()
 	var w := PackedFloat32Array()
+	var wide := 1.0  # body build
 
-	func vert(p: Vector3, normal: Vector3, col: Color, bone: int, other := -1) -> void:
+	func vert(p: Vector3, normal: Vector3, uv: Vector2, bone: int, other := -1, tone := 1.0) -> void:
 		v.append(p)
 		n.append(normal)
-		c.append(col)
+		t.append(uv)
+		c.append(Color(tone, tone, tone))
 		b.append_array([bone, maxi(other, 0), 0, 0])
 		w.append_array([1.0 if other < 0 else 0.5, 0.0 if other < 0 else 0.5, 0.0, 0.0])
 
-	## rings bottom to top: [centre, rx, rz, colour, bone, blend_bone]
-	func loft(rings: Array, sides := 8, cap_top := true, cap_bottom := true) -> void:
+	## rings bottom to top: [centre, rx, rz, bone, blend_bone]. region is in atlas pixels; heights
+	## y_hi..y_lo map to its top..bottom. The seam is at the back so the front sits mid-texture.
+	func loft(rings: Array, region: Rect2i, y_hi: float, y_lo: float, sides := 10, cap_top := true, cap_bottom := true) -> void:
 		var at := func(k: int, i: int) -> Array:
 			var r: Array = rings[k]
-			var a := TAU * (i % sides) / sides
+			var a := PI * 0.5 + TAU * i / sides
 			var p: Vector3 = r[0] + Vector3(cos(a) * r[1], 0, sin(a) * r[2])
 			var nn := Vector3(cos(a) / maxf(r[1], 0.001), 0, sin(a) / maxf(r[2], 0.001)).normalized()
 			var lo: Array = rings[maxi(k - 1, 0)]
@@ -75,14 +80,16 @@ class Skinner:
 			var dy: float = hi[0].y - lo[0].y
 			if absf(dy) > 0.001:
 				nn.y = clampf(((lo[1] + lo[2]) - (hi[1] + hi[2])) * 0.5 / dy, -1.5, 1.5)
-			return [p, nn.normalized(), r[3], r[4], r[5] if r.size() > 5 else -1]
+			var fy := clampf((y_hi - p.y) / (y_hi - y_lo), 0.02, 0.98)
+			var uv := Vector2(region.position.x + 0.5 + (1.0 - float(i) / sides) * (region.size.x - 1.0),
+				region.position.y + fy * region.size.y) / 256.0
+			return [p, nn.normalized(), uv, r[3], r[4] if r.size() > 4 else -1]
 		for k in rings.size() - 1:
 			for i in sides:
 				var bl: Array = at.call(k, i + 1)
 				var br: Array = at.call(k, i)
 				var tr: Array = at.call(k + 1, i)
 				var tl: Array = at.call(k + 1, i + 1)
-				# a ring takes its colour from itself, so changes of cloth stay crisp
 				for q in [bl, tr, br, bl, tl, tr]:
 					vert(q[0], q[1], q[2], q[3], q[4])
 		for end in [[cap_top, rings.size() - 1, Vector3.UP], [cap_bottom, 0, Vector3.DOWN]]:
@@ -93,137 +100,149 @@ class Skinner:
 				var a: Array = at.call(end[1], i)
 				var bb: Array = at.call(end[1], i + 1)
 				if end[2] == Vector3.DOWN:
-					var t := a
+					var swap := a
 					a = bb
-					bb = t
-				vert(r[0], end[2], r[3], r[4])
-				vert(a[0], end[2], r[3], r[4])
-				vert(bb[0], end[2], r[3], r[4])
+					bb = swap
+				vert(r[0], end[2], (a[2] + bb[2]) * 0.5, r[3])
+				vert(a[0], end[2], a[2], r[3])
+				vert(bb[0], end[2], bb[2], r[3])
 
-	## small flat panel facing -z (or +z when back)
-	func panel(x: float, y: float, z: float, sx: float, sy: float, col: Color, bone: int, back := false) -> void:
+	## Small plate facing -z, sampled from the middle of a swatch.
+	func panel(x: float, y: float, z: float, sx: float, sy: float, region: Rect2i, bone: int) -> void:
 		var h := Vector3(sx * 0.5, sy * 0.5, 0)
 		var o := Vector3(x, y, z)
+		var uv := (Vector2(region.position) + Vector2(region.size) * 0.5) / 256.0
 		var a := o + Vector3(h.x, -h.y, 0)
 		var bb := o + Vector3(-h.x, -h.y, 0)
 		var cc := o + Vector3(-h.x, h.y, 0)
 		var d := o + Vector3(h.x, h.y, 0)
-		var pts := [a, cc, bb, a, d, cc]
-		if back:
-			pts = [a, bb, cc, a, cc, d]
-		for p in pts:
-			vert(p, Vector3(0, 0, 1 if back else -1), col, bone)
+		for p in [a, cc, bb, a, d, cc]:
+			vert(p, Vector3(0, 0, -1), uv, bone)
 
-	func mesh() -> ArrayMesh:
+	func mesh(mat: Material) -> ArrayMesh:
 		var arr := []
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = v
 		arr[Mesh.ARRAY_NORMAL] = n
 		arr[Mesh.ARRAY_COLOR] = c
-		var uv := PackedVector2Array()
-		uv.resize(v.size())
-		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_TEX_UV] = t
 		arr[Mesh.ARRAY_BONES] = b
 		arr[Mesh.ARRAY_WEIGHTS] = w
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		m.surface_set_material(0, Mats.vcol())
+		m.surface_set_material(0, mat)
 		return m
 
 static func _sculpt(look: Dictionary) -> ArrayMesh:
-	var skin := Color(look.get("skin", "8a5a3c"))
-	var top := Color(look.get("top", "2a7a4a"))
-	var pants := Color(look.get("pants", "2b3548"))
-	var shoes := Color(look.get("shoes", "e8e4da"))
-	var hair := Color(look.get("hair", "14100e"))
-	var accent := Color(look.get("accent", "d8b23a"))
 	var style: String = look.get("style", "cap")
+	var top := Color(look.get("top", "2a7a4a"))
+	var cut: String = look.get("cut", "tee")
+	var female: bool = look.get("female", false)
+	var shorts: bool = look.get("shorts", false)
+	var build: float = look.get("build", 1.0)
 	var robe: bool = look.get("robe", style == "hood" and top.get_luminance() > 0.6)
 	var s := Skinner.new()
 	var P := func(x: float, y: float, z := 0.0) -> Vector3: return Vector3(x, y, z)
-	# pelvis, waist and chest
-	s.loft([[P.call(0, 0.84), 0.13, 0.095, pants, 0], [P.call(0, 0.94), 0.165, 0.115, pants, 0],
-		[P.call(0, 1.02), 0.14, 0.098, pants, 0, 1]], 10, false, true)
-	s.loft([[P.call(0, 1.0), 0.146, 0.104, accent.darkened(0.45), 0, 1], [P.call(0, 1.035), 0.146, 0.104, accent.darkened(0.45), 0, 1]], 10, false, false)
-	s.loft([[P.call(0, 1.02), 0.142, 0.1, top, 0, 1], [P.call(0, 1.15), 0.146, 0.102, top, 1],
-		[P.call(0, 1.32), 0.19, 0.125, top, 1], [P.call(0, 1.43), 0.215, 0.12, top, 1],
-		[P.call(0, 1.5), 0.19, 0.098, top, 1], [P.call(0, 1.545), 0.075, 0.07, top.darkened(0.15), 1]], 10, true, false)
-	s.loft([[P.call(0, 1.53), 0.056, 0.056, skin, 1, 2], [P.call(0, 1.6), 0.052, 0.052, skin, 2]], 8, false, false)
-	# head: jaw, cheeks, brow, crown
-	s.loft([[P.call(0, 1.58, -0.012), 0.052, 0.062, skin, 2], [P.call(0, 1.625, -0.008), 0.084, 0.092, skin, 2],
-		[P.call(0, 1.69), 0.1, 0.108, skin, 2], [P.call(0, 1.755, 0.004), 0.102, 0.112, skin, 2],
-		[P.call(0, 1.805, 0.008), 0.082, 0.092, skin, 2], [P.call(0, 1.828, 0.01), 0.04, 0.045, skin, 2]], 10)
-	var fz := -0.1105
-	for sx in [-0.038, 0.038]:
-		s.panel(sx, 1.708, fz, 0.034, 0.017, Color(0.92, 0.9, 0.86), 2)
-		s.panel(sx * 0.95, 1.708, fz - 0.001, 0.015, 0.016, Color(0.07, 0.04, 0.02), 2)
-		s.panel(sx, 1.73, fz - 0.001, 0.045, 0.01, hair, 2)
-	s.loft([[P.call(0, 1.664, -0.112), 0.02, 0.017, skin.darkened(0.08), 2], [P.call(0, 1.712, -0.106), 0.007, 0.007, skin, 2]], 4)
-	s.panel(0.0, 1.637, -0.103, 0.052, 0.012, skin.darkened(0.45), 2)
-	for sx in [-0.103, 0.103]:
-		s.loft([[P.call(sx, 1.67, 0.012), 0.013, 0.022, skin, 2], [P.call(sx, 1.72, 0.012), 0.013, 0.022, skin, 2]], 4)
+	var sh := (0.88 if female else 1.0) * lerpf(1.0, build, 0.7)   # shoulders
+	var wa := (0.86 if female else 1.0) * build * build            # waist
+	var hp := (1.09 if female else 1.0) * build                    # hips
+	var TO := SkinPaint.TORSO
+	var LG := SkinPaint.LEG
+	var AR := SkinPaint.ARM
+	var HD := SkinPaint.HEAD
+	var SK := SkinPaint.SKIN
+	var HR := SkinPaint.HAIR
+	var AC := SkinPaint.ACCENT
+	var TP := SkinPaint.TOP
+	# pelvis and seat
+	s.loft([[P.call(0, 0.83), 0.12 * hp, 0.095 * hp, 0], [P.call(0, 0.92, 0.008), 0.172 * hp, 0.125 * hp, 0],
+		[P.call(0, 1.02), 0.148 * wa, 0.106 * wa, 0, 1]], LG, 1.03, 0.0, 12, false, true)
+	# belt, then the shirt from waist to neck
+	s.loft([[P.call(0, 0.995), 0.155 * wa, 0.113 * wa, 0, 1], [P.call(0, 1.03), 0.155 * wa, 0.113 * wa, 0, 1]], AC, 1.6, 0.5, 12, false, false)
+	s.loft([[P.call(0, 1.02), 0.152 * wa, 0.11 * wa, 0, 1], [P.call(0, 1.13, -0.004), 0.148 * wa, 0.108 * wa, 1],
+		[P.call(0, 1.25, -0.006), 0.172 * sh, 0.12 * build, 1], [P.call(0, 1.34, -0.01), 0.205 * sh, (0.142 if female else 0.135) * build, 1],
+		[P.call(0, 1.43), 0.232 * sh, 0.126, 1], [P.call(0, 1.5, 0.004), 0.205 * sh, 0.104, 1],
+		[P.call(0, 1.55, 0.006), 0.082 * sh, 0.074, 1]], TO, 1.56, 1.02, 14, true, false)
+	var neck := 0.86 if female else 1.0
+	s.loft([[P.call(0, 1.53), 0.062 * neck, 0.062 * neck, 1, 2], [P.call(0, 1.6), 0.055 * neck, 0.056 * neck, 2]], SK, 1.62, 1.5, 10, false, false)
+	# head: chin, jaw, cheeks, brow, skull
+	var jaw := 0.88 if female else 1.0
+	s.loft([[P.call(0, 1.578, -0.022), 0.036 * jaw, 0.048, 2], [P.call(0, 1.612, -0.014), 0.072 * jaw, 0.082, 2],
+		[P.call(0, 1.655, -0.006), 0.093 * jaw, 0.102, 2], [P.call(0, 1.71), 0.101, 0.11, 2], [P.call(0, 1.76, 0.004), 0.105, 0.114, 2],
+		[P.call(0, 1.805, 0.01), 0.088, 0.1, 2], [P.call(0, 1.834, 0.012), 0.046, 0.053, 2]], HD, 1.84, 1.575, 14, true, true)
+	s.loft([[P.call(0, 1.668, -0.112), 0.019 * jaw, 0.017, 2], [P.call(0, 1.722, -0.106), 0.008, 0.007, 2]], SK, 1.9, 1.5, 4)
+	for sx in [-0.104, 0.104]:
+		s.loft([[P.call(sx, 1.668, 0.012), 0.012, 0.022, 2], [P.call(sx, 1.722, 0.014), 0.014, 0.024, 2]], SK, 1.9, 1.5, 6)
 	# hair and headwear
-	var crown := func(col: Color, grow: float, lift: float) -> void:
-		s.loft([[P.call(0, 1.752 + lift, 0.012), 0.106 + grow, 0.114 + grow, col, 2], [P.call(0, 1.81 + lift, 0.012), 0.092 + grow, 0.102 + grow, col, 2],
-			[P.call(0, 1.845 + lift, 0.012), 0.045 + grow, 0.052 + grow, col, 2]], 10, true, false)
+	var crown := func(region: Rect2i, grow: float, lift: float) -> void:
+		s.loft([[P.call(0, 1.762 + lift, 0.012), 0.108 + grow, 0.117 + grow, 2], [P.call(0, 1.815 + lift, 0.012), 0.093 + grow, 0.104 + grow, 2],
+			[P.call(0, 1.85 + lift, 0.012), 0.046 + grow, 0.054 + grow, 2]], region, 1.9, 1.7, 14, true, false)
 	match style:
 		"cap":
-			crown.call(accent, 0.006, 0.004)
-			s.loft([[P.call(0, 1.752, -0.135), 0.075, 0.062, accent.darkened(0.2), 2], [P.call(0, 1.766, -0.13), 0.07, 0.055, accent, 2]], 8)
+			crown.call(AC, 0.006, 0.006)
+			s.loft([[P.call(0, 1.766, -0.14), 0.074, 0.064, 2], [P.call(0, 1.781, -0.134), 0.069, 0.057, 2]], AC, 1.9, 1.6, 10)
 		"bandana":
-			crown.call(accent, 0.004, -0.004)
-			s.loft([[P.call(0, 1.7, 0.13), 0.02, 0.012, accent, 2], [P.call(0, 1.762, 0.12), 0.035, 0.02, accent, 2]], 4)
+			crown.call(AC, 0.003, -0.006)
+			s.loft([[P.call(0, 1.7, 0.135), 0.02, 0.012, 2], [P.call(0, 1.765, 0.122), 0.036, 0.022, 2]], AC, 1.8, 1.6, 6)
 		"long":
-			crown.call(hair, 0.012, 0.0)
-			s.loft([[P.call(0, 1.46, 0.105), 0.095, 0.03, hair, 2, 1], [P.call(0, 1.66, 0.075), 0.122, 0.065, hair, 2], [P.call(0, 1.79, 0.045), 0.112, 0.085, hair, 2]], 8)
+			crown.call(HR, 0.014, -0.002)
+			s.loft([[P.call(0, 1.44, 0.11), 0.09, 0.03, 2, 1], [P.call(0, 1.62, 0.085), 0.128, 0.058, 2], [P.call(0, 1.72, 0.06), 0.124, 0.08, 2], [P.call(0, 1.8, 0.042), 0.114, 0.09, 2]], HR, 1.9, 1.4, 12)
+		"ponytail":
+			crown.call(HR, 0.01, -0.004)
+			s.loft([[P.call(0, 1.5, 0.16), 0.014, 0.014, 2, 1], [P.call(0, 1.63, 0.175), 0.042, 0.036, 2], [P.call(0, 1.74, 0.14), 0.034, 0.03, 2], [P.call(0, 1.77, 0.11), 0.022, 0.022, 2]], HR, 1.8, 1.5, 8)
+		"afro":
+			s.loft([[P.call(0, 1.71, 0.045), 0.105, 0.09, 2], [P.call(0, 1.765, 0.03), 0.152, 0.148, 2], [P.call(0, 1.835, 0.022), 0.15, 0.148, 2], [P.call(0, 1.885, 0.018), 0.094, 0.096, 2]], HR, 1.9, 1.7, 14, true, true)
 		"hood":
-			crown.call(top, 0.022, 0.0)
-			s.loft([[P.call(0, 1.52, 0.075), 0.11, 0.07, top, 1, 2], [P.call(0, 1.68, 0.062), 0.128, 0.085, top, 2], [P.call(0, 1.8, 0.04), 0.122, 0.095, top, 2]], 10, false, false)
+			crown.call(TP, 0.024, 0.0)
+			s.loft([[P.call(0, 1.52, 0.078), 0.115, 0.072, 1, 2], [P.call(0, 1.68, 0.064), 0.132, 0.088, 2], [P.call(0, 1.8, 0.042), 0.125, 0.098, 2]], TP, 1.9, 1.5, 12, false, false)
 		"mask":
-			crown.call(hair, 0.004, 0.0)
-			s.loft([[P.call(0, 1.6, -0.028), 0.072, 0.092, accent, 2], [P.call(0, 1.685, -0.016), 0.103, 0.108, accent, 2]], 10, false, false)
+			crown.call(HR, 0.004, 0.0)
+			s.loft([[P.call(0, 1.6, -0.028), 0.072, 0.095, 2], [P.call(0, 1.688, -0.016), 0.104, 0.111, 2]], AC, 1.7, 1.55, 14, false, false)
 		"bald":
 			pass
 		_:
-			crown.call(hair, 0.004, 0.0)
-	# gang colours and jewellery
-	if look.get("chain", style in ["bandana", "cap"]):
-		for i in 9:
-			var t := (i - 4) / 4.0
-			s.panel(t * 0.075, 1.425 + t * t * 0.085, -0.128 + absf(t) * 0.014, 0.016, 0.016, Color(0.92, 0.72, 0.22), 1)
-	s.panel(0.0, 1.27, -0.1245, 0.012, 0.3, top.darkened(0.35), 1)  # zip or placket
-	# arms: sleeve, elbow, forearm, hand
-	var long_sleeve: bool = style in ["hood", "mask"] or look.get("sleeves", false)
+			crown.call(HR, 0.004, -0.002)
+	if look.get("chain", style in ["bandana", "cap"] and not female):
+		for i in 11:
+			var f := (i - 5) / 5.0
+			s.panel(f * 0.078, 1.405 + f * f * 0.11, -0.139 * build + absf(f) * 0.014, 0.017, 0.017, AC, 1)
+	# arms: shoulder, bicep, elbow, forearm, wrist, hand with thumb
+	var am := (0.82 if female else 1.0) * lerpf(1.0, build, 1.0) * (1.08 if cut in ["jacket", "hoodie", "uniform"] else 1.0)
 	for side in [-1.0, 1.0]:
 		var ua := 3 if side < 0 else 5
 		var fa := 4 if side < 0 else 6
-		var sleeve := top
-		var lower: Color = top if long_sleeve else skin
-		s.loft([[P.call(side * 0.272, 1.17), 0.045, 0.047, lower, fa, ua], [P.call(side * 0.262, 1.27), 0.052, 0.054, skin if not long_sleeve else sleeve, ua]], 8, false, false)
-		s.loft([[P.call(side * 0.262, 1.268), 0.058, 0.06, sleeve.darkened(0.12), ua], [P.call(side * 0.25, 1.4), 0.067, 0.07, sleeve, ua],
-			[P.call(side * 0.228, 1.49), 0.062, 0.07, sleeve, ua, 1], [P.call(side * 0.19, 1.525), 0.03, 0.04, sleeve, 1]], 8, true, false)
-		s.loft([[P.call(side * 0.29, 0.88), 0.028, 0.033, lower, fa], [P.call(side * 0.282, 1.02), 0.042, 0.044, lower, fa],
-			[P.call(side * 0.272, 1.17), 0.047, 0.049, lower, fa, ua]], 8, false, false)
-		s.loft([[P.call(side * 0.292, 0.79), 0.016, 0.028, skin, fa], [P.call(side * 0.294, 0.83), 0.026, 0.045, skin, fa],
-			[P.call(side * 0.29, 0.885), 0.024, 0.033, skin, fa]], 6)
-		s.loft([[P.call(side * 0.27, 0.83, -0.035), 0.011, 0.012, skin, fa], [P.call(side * 0.278, 0.875, -0.02), 0.014, 0.016, skin, fa]], 4)
-		# legs: thigh, knee, shin, shoe
+		var x: float = side * (0.262 * sh + 0.006)
+		s.loft([[P.call(x + side * 0.012, 1.17), 0.049 * am, 0.051 * am, fa, ua], [P.call(x + side * 0.002, 1.27), 0.061 * am, 0.064 * am, ua],
+			[P.call(x - side * 0.008, 1.37), 0.068 * am, 0.072 * am, ua], [P.call(x - side * 0.022, 1.47), 0.078 * am, 0.082 * am, ua, 1],
+			[P.call(x - side * 0.062, 1.525), 0.038, 0.048, 1]], AR, 1.54, 0.89, 10, true, false)
+		s.loft([[P.call(x + side * 0.03, 0.89), 0.028 * am, 0.033 * am, fa], [P.call(x + side * 0.025, 0.99), 0.038 * am, 0.04 * am, fa],
+			[P.call(x + side * 0.018, 1.08), 0.052 * am, 0.054 * am, fa], [P.call(x + side * 0.012, 1.17), 0.049 * am, 0.051 * am, fa, ua]], AR, 1.54, 0.89, 10, false, false)
+		s.loft([[P.call(x + side * 0.032, 0.79), 0.016, 0.03, fa], [P.call(x + side * 0.034, 0.835), 0.026, 0.048, fa],
+			[P.call(x + side * 0.03, 0.892), 0.024, 0.035, fa]], SK, 0.95, 0.7, 8)
+		s.loft([[P.call(x + side * 0.01, 0.832, -0.038), 0.011, 0.012, fa], [P.call(x + side * 0.018, 0.88, -0.022), 0.015, 0.017, fa]], SK, 0.95, 0.7, 6)
+		# legs: hip, thigh, knee, calf, ankle
 		var th := 7 if side < 0 else 9
-		var sh := 8 if side < 0 else 10
-		s.loft([[P.call(side * 0.115, 0.5), 0.06, 0.064, pants, sh, th], [P.call(side * 0.112, 0.72), 0.075, 0.08, pants, th],
-			[P.call(side * 0.098, 0.9), 0.087, 0.098, pants, th], [P.call(side * 0.085, 0.95), 0.07, 0.085, pants, 0]], 8, false, false)
-		s.loft([[P.call(side * 0.118, 0.09), 0.044, 0.05, pants.darkened(0.1), sh], [P.call(side * 0.118, 0.14), 0.056, 0.062, pants, sh],
-			[P.call(side * 0.116, 0.34), 0.055, 0.06, pants, sh], [P.call(side * 0.115, 0.5), 0.062, 0.066, pants, sh, th]], 8, false, false)
-		s.loft([[P.call(side * 0.118, 0.0, -0.035), 0.064, 0.13, shoes.darkened(0.4), sh], [P.call(side * 0.118, 0.025, -0.035), 0.066, 0.132, shoes, sh],
-			[P.call(side * 0.118, 0.065, -0.028), 0.059, 0.112, shoes, sh], [P.call(side * 0.118, 0.105, 0.0), 0.046, 0.055, shoes, sh]], 10)
-	# long ceremonial robe over the legs
+		var sn := 8 if side < 0 else 10
+		var bag := 0.9 if female else 1.0
+		var flare := 1.0 if not shorts else 0.86
+		s.loft([[P.call(side * 0.115, 0.5), 0.066 * build * bag, 0.072 * build * bag, sn, th], [P.call(side * 0.112, 0.66), 0.076 * hp * bag, 0.084 * hp * bag, th],
+			[P.call(side * 0.1, 0.85), 0.092 * hp, 0.104 * hp, th], [P.call(side * 0.082, 0.96), 0.074 * hp, 0.094 * hp, 0]], LG, 0.99, 0.08, 10, false, false)
+		s.loft([[P.call(side * 0.118, 0.095), 0.06 * bag * flare * (0.75 if shorts else 1.0), 0.068 * bag * (0.75 if shorts else 1.0), sn],
+			[P.call(side * 0.118, 0.16), 0.064 * bag * (0.7 if shorts else 1.0), 0.072 * bag * (0.7 if shorts else 1.0), sn],
+			[P.call(side * 0.117, 0.34, 0.008), 0.062 * build * bag, 0.07 * build * bag, sn], [P.call(side * 0.115, 0.5), 0.068 * build * bag, 0.072 * build * bag, sn, th]], LG, 0.99, 0.08, 10, false, false)
+		var fz := -0.042
+		var foot := 0.9 if female else 1.0
+		s.loft([[P.call(side * 0.12, 0.0, fz), 0.066 * foot, 0.14 * foot, sn], [P.call(side * 0.12, 0.028, fz), 0.072 * foot, 0.146 * foot, sn],
+			[P.call(side * 0.12, 0.072, fz + 0.008), 0.064 * foot, 0.122 * foot, sn], [P.call(side * 0.119, 0.118, 0.002), 0.05 * foot, 0.062 * foot, sn]], SkinPaint.SHOE, 0.12, 0.0, 12)
+	# skirt or long robe over the legs
 	if robe:
-		s.loft([[P.call(0, 0.28), 0.215, 0.15, top.darkened(0.08), 0], [P.call(0, 0.62), 0.19, 0.135, top, 0],
-			[P.call(0, 1.0), 0.155, 0.112, top, 0]], 12, false, false)
-		s.panel(0.0, 0.68, -0.15, 0.07, 0.6, accent, 0)
-	return s.mesh()
+		s.loft([[P.call(0, 0.26), 0.23, 0.165, 0], [P.call(0, 0.62), 0.2 * hp, 0.145 * hp, 0], [P.call(0, 1.0), 0.162 * wa, 0.118 * wa, 0]], TO, 1.02, 0.26, 14, false, false)
+	elif look.get("skirt", false):
+		s.loft([[P.call(0, 0.56), 0.205 * hp, 0.152 * hp, 0], [P.call(0, 0.86, 0.008), 0.19 * hp, 0.138 * hp, 0], [P.call(0, 1.02), 0.153 * wa, 0.112 * wa, 0]], AC, 1.02, 0.56, 14, false, false)
+	return s.mesh(Mats.textured(SkinPaint.paint(look)))
 
-## look keys: skin, top, pants, shoes, hair, accent, style (cap, bandana, long, bald, hood, mask), robe
+## look keys: skin, top, pants, shoes, hair, accent, style (cap, bandana, long, ponytail, afro, bald,
+## hood, mask), cut (tee, tank, jacket, hoodie, robe, uniform), female, build, shorts, skirt, beard
 func dress(look: Dictionary) -> void:
 	for c in get_children():
 		c.queue_free()
@@ -246,6 +265,7 @@ func dress(look: Dictionary) -> void:
 	mi.skin = _bodies[key][1]
 	skeleton.add_child(mi)
 	mi.skeleton = NodePath("..")
+	scale = Vector3.ONE * float(look.get("height", 0.97 if look.get("female", false) else 1.0))
 	var grip := BoneAttachment3D.new()
 	grip.bone_name = "fore_r"
 	skeleton.add_child(grip)

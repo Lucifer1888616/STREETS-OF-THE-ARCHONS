@@ -45,15 +45,15 @@ func setup(w: Node) -> void:
 	cam.current = true
 
 const OUTFITS := {
-	"street": {"name": "Grove streetwear", "cost": 0, "top": "1f7a48", "pants": "2b3548", "style": "cap"},
-	"linen": {"name": "Ceremonial linen", "cost": 300, "top": "ede9dc", "pants": "ddd8c8", "style": "short"},
-	"gold": {"name": "Emerald and gold", "cost": 700, "top": "0f5c38", "pants": "12241c", "style": "bandana", "shoes": "d8b23a"},
-	"shadow": {"name": "Night watch", "cost": 450, "top": "1b1d22", "pants": "15161a", "style": "hood", "shoes": "222222"},
+	"street": {"name": "Grove streetwear", "cost": 0, "top": "1f7a48", "pants": "2b3548", "style": "cap", "cut": "tee"},
+	"linen": {"name": "Ceremonial linen", "cost": 300, "top": "ede9dc", "pants": "ddd8c8", "style": "short", "cut": "robe"},
+	"gold": {"name": "Emerald and gold", "cost": 700, "top": "0f5c38", "pants": "12241c", "style": "bandana", "shoes": "d8b23a", "cut": "tank"},
+	"shadow": {"name": "Night watch", "cost": 450, "top": "1b1d22", "pants": "15161a", "style": "hood", "shoes": "222222", "cut": "hoodie"},
 }
 
 func wear(id: String) -> void:
 	var look: Dictionary = OUTFITS.get(id, OUTFITS.street).duplicate()
-	look.merge({"skin": "8a5a3c", "accent": "d8b23a"})
+	look.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": 1.08})
 	fig.dress(look)
 
 func in_vehicle() -> bool:

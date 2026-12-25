@@ -100,7 +100,7 @@ static func _paint(name: String) -> Array:
 		"asphalt", "road_ns", "road_ew":
 			im = _img(256, 256, Color(0.215, 0.215, 0.225), 0.035, rng)
 			for i in 14:  # repairs and oil stains
-				var shade := rng.randf_range(-0.04, 0.025)
+				var shade := rng.randf_range(-0.018, 0.012)
 				_rect(im, rng.randi_range(0, 220), rng.randi_range(0, 220), rng.randi_range(10, 40), rng.randi_range(8, 30), Color(0.21 + shade, 0.21 + shade, 0.22 + shade))
 			for i in 9:  # wandering cracks
 				var x := rng.randi_range(20, 236)
@@ -313,3 +313,16 @@ static func foliage(kind: String) -> ShaderMaterial:
 				var w := int(sqrt(float(rx * rx - y * y)) * 0.7)
 				im.fill_rect(Rect2i(int(c.x) - w, int(c.y) + y, w * 2 + 1, 1), col)
 	return _shader_mat(key, "res://gfx/shaders/foliage.gdshader", {"tex": _tex(im)})
+
+## A fresh PS2 material for a runtime-painted texture (character skins).
+static func textured(tex: Texture2D) -> ShaderMaterial:
+	if _shader == null:
+		_shader = load("res://gfx/shaders/ps2.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("lit_tex", _blank())
+	m.set_shader_parameter("tint", Color.WHITE)
+	m.set_shader_parameter("glow", 0.06)
+	m.set_shader_parameter("night_glow", 0.0)
+	return m

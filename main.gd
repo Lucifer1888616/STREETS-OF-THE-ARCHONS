@@ -15,6 +15,7 @@ var menus: Menus
 var full_map: MapView
 var map_layer: CanvasLayer
 var crt_rect: ColorRect
+var grade_rect: ColorRect
 var time := 0.0
 var playing := false
 var givers := {}
@@ -66,6 +67,17 @@ func _ready() -> void:
 	menus = Menus.new()
 	menus.world = self
 	add_child(menus)
+	# colour grade sits under the HUD so text stays crisp
+	var grade_layer := CanvasLayer.new()
+	grade_layer.layer = 1
+	add_child(grade_layer)
+	grade_rect = ColorRect.new()
+	grade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://gfx/shaders/grade.gdshader")
+	grade_rect.material = gm
+	grade_layer.add_child(grade_rect)
 	var crt_layer := CanvasLayer.new()
 	crt_layer.layer = 20
 	add_child(crt_layer)
@@ -75,8 +87,11 @@ func _ready() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://gfx/shaders/crt.gdshader")
 	crt_rect.material = m
+	var copy := BackBufferCopy.new()  # so the CRT sees the graded picture and the HUD
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	crt_layer.add_child(copy)
 	crt_layer.add_child(crt_rect)
-	Settings.changed.connect(func(): crt_rect.visible = Settings.crt)
+	Settings.changed.connect(func(): crt_rect.visible = Settings.crt; copy.visible = Settings.crt; grade_rect.visible = Settings.grade)
 	Game.territory_changed.connect(func(): streamer.refresh())
 	Settings.apply()
 	_make_marker()
@@ -84,7 +99,11 @@ func _ready() -> void:
 	_make_scrolls()
 	_make_signals()
 	_place_player(Vector3(-1040, 0.3, 3040))
+	SkinPaint.prewarm(Looks.all())
 	menus.title()
+
+func _exit_tree() -> void:
+	SkinPaint.shutdown()
 
 # ------------------------------------------------------------------ set-up
 
@@ -177,8 +196,8 @@ func _make_marker() -> void:
 
 func _make_givers() -> void:
 	var defs := {
-		"jacob": ["Sir Jacob", {"skin": "6a4028", "top": "ede9dc", "pants": "1f6a44", "accent": "d8b23a", "style": "bald"}],
-		"sean": ["Master Sean", {"skin": "c99a78", "top": "33608a", "pants": "2a3040", "accent": "1f9a55", "style": "cap"}],
+		"jacob": ["Sir Jacob", {"skin": "6a4028", "top": "ede9dc", "pants": "1f6a44", "accent": "d8b23a", "style": "bald", "cut": "robe", "robe": true, "beard": true, "hair": "8a8680"}],
+		"sean": ["Master Sean", {"skin": "c99a78", "top": "33608a", "pants": "2a3040", "accent": "1f9a55", "style": "cap", "cut": "jacket", "beard": true, "build": 1.12}],
 	}
 	for id in defs:
 		var n := NPC.new()

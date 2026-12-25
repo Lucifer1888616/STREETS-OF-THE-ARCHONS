@@ -26,6 +26,7 @@ const ACTIONS := {
 }
 
 var crt := false
+var grade := true
 var render_scale := 1.0
 var draw_distance := 1  # 0 near, 1 normal, 2 far
 var ui_scale := 1.0
@@ -82,7 +83,7 @@ func apply() -> void:
 
 func save_settings() -> void:
 	var c := ConfigFile.new()
-	for p in ["crt", "render_scale", "draw_distance", "ui_scale", "volume", "mouse_sens", "custom_keys"]:
+	for p in ["crt", "grade", "render_scale", "draw_distance", "ui_scale", "volume", "mouse_sens", "custom_keys"]:
 		c.set_value("s", p, get(p))
 	c.save(PATH)
 
@@ -90,5 +91,5 @@ func load_settings() -> void:
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK:
 		return
-	for p in ["crt", "render_scale", "draw_distance", "ui_scale", "volume", "mouse_sens", "custom_keys"]:
+	for p in ["crt", "grade", "render_scale", "draw_distance", "ui_scale", "volume", "mouse_sens", "custom_keys"]:
 		set(p, c.get_value("s", p, get(p)))

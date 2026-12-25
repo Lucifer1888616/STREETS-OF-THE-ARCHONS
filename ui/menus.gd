@@ -164,6 +164,7 @@ func settings(back: Callable) -> void:
 	_open("settings", "SETTINGS")
 	var redo := func(): Settings.apply(); settings(back)
 	_button("CRT filter: %s" % ("on" if Settings.crt else "off"), func(): Settings.crt = not Settings.crt; redo.call())
+	_button("Warm colour filter: %s" % ("on" if Settings.grade else "off"), func(): Settings.grade = not Settings.grade; redo.call())
 	_button("3D resolution: %d%%" % int(Settings.render_scale * 100), func():
 		Settings.render_scale = {1.0: 0.75, 0.75: 0.5, 0.5: 1.0}.get(Settings.render_scale, 1.0)
 		redo.call())

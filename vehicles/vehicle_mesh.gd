@@ -12,9 +12,12 @@ const AMBER := Color(1.0, 0.55, 0.05)
 static var _wheels := {}
 
 ## Cross-section: rounded box from (yb) to (yt), half width wm at the flanks, wt at the top.
+## The beltline has tumblehome and the deck is crowned, so smooth shading reads as pressed steel.
 static func _section(z: float, yb: float, yt: float, wm: float, wt: float) -> Array:
 	var h := yt - yb
-	var half := [Vector2(wm * 0.86, yb), Vector2(wm, yb + h * 0.28), Vector2(wm * 0.985, yb + h * 0.72), Vector2(wt, yt - h * 0.06), Vector2(wt * 0.82, yt)]
+	var half := [Vector2(wm * 0.82, yb), Vector2(wm * 0.965, yb + h * 0.07), Vector2(wm, yb + h * 0.3), Vector2(wm * 1.008, yb + h * 0.52),
+		Vector2(wm * 0.985, yb + h * 0.72), Vector2(lerpf(wm, wt, 0.6), yt - h * 0.1), Vector2(wt * 0.93, yt - h * 0.025),
+		Vector2(wt * 0.7, yt), Vector2(wt * 0.3, yt + h * 0.022)]
 	var pts := []
 	for p in half:
 		pts.append(Vector3(p.x, p.y, z))
@@ -22,19 +25,44 @@ static func _section(z: float, yb: float, yt: float, wm: float, wt: float) -> Ar
 		pts.append(Vector3(-half[i].x, half[i].y, z))
 	return pts
 
-## Skin consecutive sections (front to back) and close both ends.
+## Skin consecutive sections (front to back) with smooth normals and close both ends.
 static func shell(k: MeshKit, sections: Array, col: Color, mat: Material = null) -> void:
 	var m: Material = mat if mat != null else Mats.paint()
 	var n: int = sections[0].size()
-	for s in sections.size() - 1:
-		var a: Array = sections[s]
-		var b: Array = sections[s + 1]
+	var count := sections.size()
+	var normals := []
+	for s in count:
+		var row := PackedVector3Array()
+		row.resize(n)
+		normals.append(row)
+	for s in count - 1:
 		for i in n:
 			var j := (i + 1) % n
-			# the underside is left dark
+			var p: Vector3 = sections[s + 1][i]
+			var q: Vector3 = sections[s][i]
+			var r: Vector3 = sections[s][j]
+			var t: Vector3 = sections[s + 1][j]
+			var face := (q - p).cross(t - p) + (r - q).cross(t - q)
+			for v in [[s, i], [s, j], [s + 1, i], [s + 1, j]]:
+				normals[v[0]][v[1]] += face
+	var st := k._tool(m)
+	var emit := func(s: int, i: int, c: Color) -> void:
+		st.set_normal((normals[s][i] as Vector3).normalized())
+		st.set_uv(Vector2.ZERO)
+		st.set_color(c)
+		st.add_vertex(sections[s][i])
+	for s in count - 1:
+		for i in n:
+			var j := (i + 1) % n
+			# the underside is left dark, and the sills pick up road grime
 			var c := col.darkened(0.65) if i == n - 1 else col
-			k.cquad(m, b[i], a[i], a[j], b[j], c)
-	for end in [0, sections.size() - 1]:
+			var low := i <= 0 or i >= n - 2
+			if low and i != n - 1:
+				c = col.darkened(0.3)
+			# outward winding: (s+1,i) (s,j) (s,i) and (s+1,i) (s+1,j) (s,j)
+			for v in [[s + 1, i], [s, j], [s, i], [s + 1, i], [s + 1, j], [s, j]]:
+				emit.call(v[0], v[1], c)
+	for end in [0, count - 1]:
 		var sec: Array = sections[end]
 		var mid := Vector3.ZERO
 		for p in sec:
@@ -73,11 +101,11 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 	if shape == "bus" or spec.get("six", false):
 		axles = [-l * 0.33, l * 0.22, l * 0.35]
 	# --- lower body with wheel arches ---
-	var stations := {front: true, front + 0.12: true, back - 0.12: true, back: true}
+	var stations := {front: true, front + 0.05: true, front + 0.14: true, front + 0.3: true, back - 0.3: true, back - 0.14: true, back - 0.05: true, back: true}
 	var arch := wr * 1.18
 	if not hover:
 		for az in axles:
-			for t in [-1.0, -0.72, -0.36, 0.0, 0.36, 0.72, 1.0]:
+			for t in [-1.0, -0.88, -0.66, -0.36, 0.0, 0.36, 0.66, 0.88, 1.0]:
 				stations[clampf(az + t * arch, front, back)] = true
 			stations[clampf(az - arch - 0.03, front, back)] = true
 			stations[clampf(az + arch + 0.03, front, back)] = true
@@ -98,6 +126,16 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 				var d: float = absf(z - az) / arch
 				if d <= 1.0:
 					yb = maxf(yb, wr + sqrt(1.0 - d * d) * wr * 1.12)
+		var edge := minf(z - front, back - z)
+		if edge < 0.3:  # roll the nose and tail over
+			var round_off := pow(1.0 - edge / 0.3, 2.0)
+			wm *= 1.0 - 0.1 * round_off
+			yt -= 0.09 * round_off
+		# flare over the wheels
+		if not hover:
+			for az in axles:
+				var f := 1.0 - clampf(absf(z - az) / (arch * 1.15), 0.0, 1.0)
+				wm *= 1.0 + 0.035 * sqrt(f)
 		yt = maxf(yt, yb + 0.1)
 		if z == front or z == back:
 			sections.append(_section(z, yb + 0.06, yt - 0.07, wm * 0.9, wm * 0.8))
@@ -165,7 +203,11 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 		var tl := _flat(-bw, belt - 0.02, z3)
 		var tr := _flat(bw, belt - 0.02, z3)
 		var is_bus := shape == "bus"
-		k.cquad(paint, br, bl, rl, rr, GLASS)                     # windscreen
+		# curved windscreen: bulged through the middle column
+		var wm0 := _flat(0, belt - 0.02, z0 - 0.09)
+		var wm1 := _flat(0, roof_y - 0.06, z1 - 0.07)
+		k.cquad(paint, br, wm0, wm1, rr, GLASS)
+		k.cquad(paint, wm0, bl, rl, wm1, GLASS)
 		k.cquad(paint, tl, tr, er, el, GLASS if not heavy or is_bus else col)
 		k.cquad(paint, tr, br, rr, er, GLASS)                     # right glass
 		k.cquad(paint, bl, tl, el, rl, GLASS)                     # left glass
