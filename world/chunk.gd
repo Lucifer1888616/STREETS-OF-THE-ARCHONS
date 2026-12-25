@@ -90,6 +90,12 @@ func _city_block(kit: MeshKit, props: MeshKit, o: Vector3, d: Dictionary) -> voi
 				_port(kit, o, rng)
 	if detail:
 		_street_props(props, o, rng, style, d)
+		if lot == "grass" and not Landmarks.occupies(o):
+			var lawn := MeshKit.new()
+			_grass(lawn, o, rng)
+			var mi := lawn.attach(self, false)
+			mi.visibility_range_end = 75.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _houses(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String, _d: Dictionary) -> void:
 	var tile := Mats.make("tile")
@@ -133,6 +139,33 @@ func _house_details(kit: MeshKit, p: Vector3, w: float, h: float, dpt: float, fr
 	for side in [-1.0, 1.0]:
 		kit.cbox(m, base + Vector3(side * (w * 0.25 + 1.1), 0.35, f + front * 3.6), Vector3(w * 0.5 - 0.6, 0.7, 0.22), wall)
 	kit.cbox(m, base + Vector3(0, 0.07, f + front * 2.9), Vector3(1.5, 0.05, 2.0), Color(0.6, 0.57, 0.52))
+	# window boxes and shutters
+	for x in [-w * 0.3, w * 0.3]:
+		if absf(x) > 2.4:
+			for sx in [-0.95, 0.95]:
+				kit.cbox(m, base + Vector3(x + sx, 1.75, f + front * 0.05), Vector3(0.34, 1.35, 0.08), door.lightened(0.15))
+			kit.cbox(m, base + Vector3(x, 0.92, f + front * 0.22), Vector3(1.5, 0.2, 0.3), Color(0.5, 0.3, 0.2))
+			for i in 5:
+				kit.cbox(m, base + Vector3(x - 0.55 + i * 0.28, 1.1, f + front * 0.22), Vector3(0.18, 0.16, 0.18), [Color(0.85, 0.2, 0.3), Color(0.95, 0.75, 0.2), Color(0.25, 0.5, 0.2)][i % 3])
+	# shrubs, mailbox, TV aerial
+	for x in [-w * 0.45, w * 0.45]:
+		var green := Color(0.14, 0.32, 0.13).lightened(rng.randf() * 0.12)
+		var at: Vector3 = base + Vector3(x, 0, f + front * 0.8)
+		kit.loft(m, [[at, 0.45, 0.45, green.darkened(0.3)], [at + Vector3(0, 0.45, 0), 0.62, 0.62, green], [at + Vector3(0, 0.95, 0), 0.2, 0.2, green.lightened(0.1)]], 7)
+	var box: Vector3 = base + Vector3(1.9, 0, f + front * 3.9)
+	kit.tube(m, box, box + Vector3(0, 1.0, 0), 0.05, Color(0.2, 0.2, 0.2), 4)
+	kit.cbox(m, box + Vector3(0, 1.12, 0), Vector3(0.28, 0.24, 0.46), Color(0.2, 0.28, 0.45))
+	var roof_at := p + Vector3(-cx, h * 0.5 + 1.6, 0)
+	kit.tube(m, roof_at, roof_at + Vector3(0, 1.8, 0), 0.025, Color(0.3, 0.3, 0.32), 3)
+	for i in 3:
+		kit.tube(m, roof_at + Vector3(-0.45 + i * 0.1, 1.2 + i * 0.25, 0), roof_at + Vector3(0.45 - i * 0.1, 1.2 + i * 0.25, 0), 0.016, Color(0.3, 0.3, 0.32), 3)
+	# a lean-to carport on some
+	if rng.randf() < 0.45:
+		var gx := (w * 0.5 + 1.7) * (1.0 if rng.randf() < 0.5 else -1.0)
+		kit.cbox(m, base + Vector3(gx, 2.55, 0), Vector3(3.2, 0.12, dpt * 0.75), Color(0.52, 0.5, 0.46))
+		for z in [-dpt * 0.3, dpt * 0.3]:
+			kit.tube(m, base + Vector3(gx + signf(gx) * 1.45, 0, z), base + Vector3(gx + signf(gx) * 1.45, 2.55, z), 0.06, Color(0.75, 0.75, 0.73), 5)
+		kit.cbox(m, base + Vector3(gx, 0.06, 0), Vector3(3.0, 0.04, dpt * 0.9), Color(0.42, 0.41, 0.4))
 
 ## Cornice, parapet and roof plant for flat-roofed buildings.
 func _roofline(kit: MeshKit, c: Vector3, sx: float, sz: float, rng: RandomNumberGenerator, col: Color) -> void:
@@ -176,6 +209,7 @@ func _shops(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String)
 				var face := -1.0 if row == 0 else 1.0
 				kit.cbox(Mats.vcol(), p + Vector3(0, 3.5, face * 11.2), Vector3(w - 0.6, 0.25, 0.5), Color(0.82, 0.76, 0.62))
 				var cloth: Color = [Color(0.6, 0.12, 0.1), Color(0.1, 0.35, 0.3), Color(0.15, 0.2, 0.45), Color(0.75, 0.55, 0.15)][rng.randi() % 4]
+				_shopfront(kit, p, w, h, face, style, rng)
 				var bays := int((w - 1.5) / 1.1)
 				for i in bays:
 					kit.cbox(Mats.vcol(), p + Vector3(-bays * 0.55 + 0.55 + i * 1.1, 2.85, face * 11.75), Vector3(1.1, 0.08, 1.5), cloth if i % 2 == 0 else Color(0.9, 0.86, 0.76), Basis(Vector3.RIGHT, face * 0.35))
@@ -184,6 +218,66 @@ func _shops(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String)
 				var front := -11.15 if row == 0 else 11.15
 				kit.box(Mats.flat(neon, 0.9), p + Vector3(0, 4.2, front), Vector3(w * 0.55, 0.9, 0.15))
 			cx += w
+
+const SHOP_NAMES := ["CLUCK PALACE", "NILE LAUNDRY", "PAWN & GOLD", "SCARAB LIQUOR", "24 HR DONUTS", "VIDEO ORBIT",
+	"LOTUS PHARMACY", "BARGAIN BARGE", "TAQUERIA SOL", "RECORD CRATE", "IBIS TRAVEL", "CHECKS CASHED", "PIZZA PHARAOH",
+	"HAIR BY NEF", "ATOMIC APPLIANCE", "PHONE CARDS", "TIRE KINGDOM", "PSYCHIC ADVICE"]
+
+## Painted signboard, a projecting sign, then iron balconies or a fire escape above.
+func _shopfront(kit: MeshKit, p: Vector3, w: float, h: float, face: float, style: String, rng: RandomNumberGenerator) -> void:
+	var m := Mats.vcol()
+	var front := p + Vector3(0, 0, face * 11.0)
+	var colours := [Color(0.65, 0.1, 0.1), Color(0.08, 0.32, 0.5), Color(0.1, 0.38, 0.2), Color(0.8, 0.55, 0.05), Color(0.35, 0.1, 0.45), Color(0.1, 0.1, 0.12)]
+	var board: Color = colours[rng.randi() % colours.size()]
+	var bw := minf(w - 2.0, 11.0)
+	kit.cbox(m, front + Vector3(0, 4.35, face * 0.3), Vector3(bw, 1.15, 0.18), board)
+	kit.cbox(m, front + Vector3(0, 4.96, face * 0.32), Vector3(bw + 0.2, 0.09, 0.2), Color(0.9, 0.85, 0.6))
+	var label := Label3D.new()
+	label.text = SHOP_NAMES[rng.randi() % SHOP_NAMES.size()]
+	label.font_size = 72
+	label.outline_size = 14
+	label.pixel_size = minf(0.0105, bw / (label.text.length() * 46.0))
+	label.modulate = Color(1.0, 0.95, 0.75)
+	label.double_sided = false
+	label.position = front + Vector3(0, 4.35, face * 0.41)
+	label.rotation.y = 0.0 if face > 0 else PI
+	label.visibility_range_end = 75.0
+	add_child(label)
+	var blade: Vector3 = front + Vector3((w * 0.5 - 1.0) * (1.0 if rng.randf() < 0.5 else -1.0), 5.6, face * 0.75)
+	kit.cbox(Mats.flat(board.lightened(0.25), 0.3), blade, Vector3(0.14, 1.3, 1.0), Color.WHITE)
+	kit.tube(m, blade + Vector3(0, 0.7, -face * 0.7), blade + Vector3(0, 0.7, face * 0.4), 0.03, Color(0.15, 0.15, 0.15), 4)
+	var floors := int(h / 3.5)
+	if floors < 2 or style == "violet":
+		return
+	var iron := Color(0.13, 0.13, 0.15)
+	var escape := rng.randf() < 0.5
+	var width := 3.4 if escape else minf(w - 4.0, 9.0)
+	var x := (-w * 0.22 if escape else 0.0)
+	for i in range(1, mini(floors, 4)):
+		var deck := front + Vector3(x, 3.5 + i * 3.5 - 3.4, face * 0.65)
+		if not escape and i % 2 == 0:
+			continue
+		deck.y = 3.6 + i * 3.5 - 0.05
+		if deck.y > 3.5 + h - 1.5:
+			break
+		kit.cbox(m, deck, Vector3(width, 0.1, 1.3), iron.lightened(0.15))
+		kit.cbox(m, deck + Vector3(0, 0.95, face * 0.63), Vector3(width, 0.07, 0.07), iron)
+		for j in int(width / 0.45) + 1:
+			kit.cbox(m, deck + Vector3(-width * 0.5 + j * 0.45, 0.48, face * 0.63), Vector3(0.05, 0.95, 0.05), iron)
+		if escape:
+			kit.tube(m, deck + Vector3(-1.4, -3.4, face * 0.45), deck + Vector3(1.4, 0.0, face * 0.45), 0.05, iron, 4)
+			kit.tube(m, deck + Vector3(-1.0, -3.4, face * 0.45), deck + Vector3(1.7, 0.0, face * 0.45), 0.05, iron, 4)
+
+## Tufts of grass so lawns are not flat paint.
+func _grass(k: MeshKit, o: Vector3, rng: RandomNumberGenerator) -> void:
+	var mat := Mats.foliage("grass")
+	for i in 110:
+		var p := o + Vector3(rng.randf_range(11.0, 85.0), 0.04, rng.randf_range(11.0, 85.0))
+		var r := rng.randf_range(0.28, 0.5)
+		var a := rng.randf() * PI
+		for j in 2:
+			var side := Vector3(cos(a + j * PI * 0.5), 0, sin(a + j * PI * 0.5)) * r
+			k.card(mat, p - side, p + side, p + side + Vector3(0, r, 0), p - side + Vector3(0, r, 0))
 
 func _towers(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator) -> void:
 	for ix in 2:

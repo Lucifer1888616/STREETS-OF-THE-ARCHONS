@@ -1,77 +1,15 @@
 [
- {"id": "m1", "chapter": 1, "title": "Return to Emerald Grove", "start": "home", "giver": "jacob", "reward": 150,
-  "steps": [
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "Seven years. The Grove kept your mother's porch swept. I want you to know that before you see the rest."],
-     ["Moshe Reed", "I saw the rest from the bus. Red on every corner."],
-     ["Sir Jacob", "The Crimson Serpents. They pay well and they ask for little at first."],
-     ["Moshe Reed", "And the temple?"],
-     ["Sir Jacob", "Standing. Quiet. Come. Take the old Regal and walk in by the front steps."]]},
-   {"type": "enter_vehicle", "vehicle": "grove_regal", "at": "home", "text": "Get into Sir Jacob's green lowrider."},
-   {"type": "goto", "at": "temple", "radius": 12, "vehicle": true, "text": "Drive to the Temple of Min-Hapi in Temple Heights."},
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "Forty sat here on feast days. Now five."],
-     ["Moshe Reed", "In exile I asked her to tell me I was still a prophet."],
-     ["Sir Jacob", "Did she?"],
-     ["Moshe Reed", "She asked me who wanted to know."]]}]},
- {"id": "m2", "chapter": 1, "title": "Who Wants to Know", "start": "temple", "giver": "jacob", "reward": 100,
-  "steps": [
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "Before you lead anyone, sit. Not to get something from her. To see what is doing the wanting."]]},
-   {"type": "meditate", "at": "temple", "offset": [0, -64], "text": "Go to the altar and press Interact to meditate."},
-   {"type": "talk", "lines": [
-     ["Min-Hapi", "Moshe. Is that the one who left, or the one who came back?"],
-     ["Moshe Reed", "Both. Neither. I don't know."],
-     ["Min-Hapi", "Good. A man who is certain what he is will soon be certain what others are."],
-     ["Min-Hapi", "I will not fight for you. Seven hands, and each is for showing."]]},
-   {"type": "choice", "speaker": "Moshe Reed", "prompt": "What do you ask of her?", "options": [
-     {"text": "Give me power to take the Grove back.", "stat": "reputation", "gain": 6, "reply": [["Min-Hapi", "You have hands. Notice how quickly they wished to be fists."]]},
-     {"text": "Show me what the neighbours need.", "stat": "discernment", "gain": 8, "reply": [["Min-Hapi", "A meal. A lamp that works. Someone who remembers their names. Begin there."]]},
-     {"text": "Say nothing. Keep sitting.", "stat": "discernment", "gain": 12, "reply": [["", "The lamp gutters, steadies, and is not the same flame. Nothing is said for a long while."]]}]}]},
- {"id": "m3", "chapter": 1, "title": "The Kitchen", "start": "kitchen", "giver": "jacob", "reward": 120,
-  "steps": [
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "The kitchen has pots and no rice. There is a delivery waiting on Lotus Boulevard."],
-     ["Moshe Reed", "A grocery run. This is the war?"],
-     ["Sir Jacob", "This is what the war is for."]]},
-   {"type": "enter_vehicle", "vehicle": "temple_kitchen_van", "at": "kitchen", "text": "Take the Temple Kitchen Van."},
-   {"type": "goto", "at": "diner", "radius": 10, "vehicle": true, "text": "Collect the supplies at the Blue Nile Diner."},
-   {"type": "goto", "at": "kitchen", "radius": 10, "vehicle": true, "text": "Bring the supplies back. Drive with care."}]},
- {"id": "m4", "chapter": 1, "title": "Iron From Elsewhere", "start": "garage", "giver": "sean", "reward": 200,
-  "steps": [
-   {"type": "talk", "lines": [
-     ["Master Sean", "Prophet! Good, you can carry things. Serpents dropped a crate by their corner and left two lads on it."],
-     ["Moshe Reed", "What's in it?"],
-     ["Master Sean", "If I knew, I wouldn't need it. Fists or talk, I don't mind which. Bring it here."]]},
-   {"type": "defeat", "faction": "serpents", "count": 2, "pos": [-720, 3360], "text": "Deal with the two Serpents guarding the crate (fight, or press Interact to negotiate)."},
-   {"type": "collect", "pos": [-720, 3360], "text": "Pick up the crate."},
-   {"type": "goto", "at": "garage", "radius": 8, "text": "Take the crate to Master Sean."},
-   {"type": "talk", "lines": [
-     ["Master Sean", "Look at that grain. No foundry on Earth draws metal like this."],
-     ["Moshe Reed", "Then where?"],
-     ["Master Sean", "Red planet, if the Horizon broadcasts are right. Don't believe me. Test it. I'm going to."]]}]},
- {"id": "m5", "chapter": 1, "title": "Green on the Corner", "start": "temple", "giver": "jacob", "reward": 300,
-  "steps": [
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "Families on Grove Street are paying the Serpents to be left alone. Stand with them today."],
-     ["Moshe Reed", "And the Serpent boys? Some of them sat in this temple as children."],
-     ["Sir Jacob", "Then remember that while you stand."]]},
-   {"type": "capture", "district": "emerald_grove", "pos": [-960, 3168], "text": "Reclaim Emerald Grove at the corner banner."},
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "It is ours today."],
-     ["Moshe Reed", "Today?"],
-     ["Sir Jacob", "Nothing is ours longer than that. We will have to keep being worth it."]]}]},
- {"id": "m6", "chapter": 1, "title": "The Seventh Lamp", "start": "temple", "giver": "jacob", "reward": 250,
-  "steps": [
-   {"type": "talk", "lines": [
-     ["Sir Jacob", "Tonight is the lamp festival. Or it was. Light the seventh and see who comes."]]},
-   {"type": "meditate", "at": "temple", "offset": [0, -64], "night": true, "text": "Return to the altar after dark (19:00 onward) and meditate."},
-   {"type": "talk", "lines": [
-     ["Min-Hapi", "Look up, Moshe."],
-     ["", "Above the harbor, for the length of a breath, there is a structure where stars should be."],
-     ["Moshe Reed", "Something is covering the sky."],
-     ["Min-Hapi", "Something was told to protect it, and forgot the difference between protecting and keeping."],
-     ["Moshe Reed", "Then I will break it."],
-     ["Min-Hapi", "Perhaps. When you do, what will you put in its place? Answer before, not after."],
-     ["Master Sean", "Moshe! That box of yours just started transmitting. It's saying our street name."]]}]}
+ {"id": "m1", "chapter": 1, "title": "Return to Emerald Grove", "start": "home", "giver": "jacob", "reward": 150, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Seven years. The Grove kept your mother's porch swept. I want you to know that before you see the rest."], ["Moshe Reed", "I saw the rest from the bus. Red on every corner."], ["Sir Jacob", "The Crimson Serpents. They pay well and they ask for little at first."], ["Moshe Reed", "And the temple?"], ["Sir Jacob", "Standing. Quiet. Come. Take the old Regal and walk in by the front steps."]]}, {"type": "enter_vehicle", "vehicle": "grove_regal", "at": "home", "text": "Get into Sir Jacob's green lowrider."}, {"type": "goto", "at": "temple", "radius": 12, "vehicle": true, "text": "Drive to the Temple of Min-Hapi in Temple Heights."}, {"type": "talk", "lines": [["Sir Jacob", "Forty sat here on feast days. Now five."], ["Moshe Reed", "In exile I asked her to tell me I was still a prophet."], ["Sir Jacob", "Did she?"], ["Moshe Reed", "She asked me who wanted to know."]]}]},
+ {"id": "m2", "chapter": 1, "title": "Who Wants to Know", "start": "temple", "giver": "jacob", "reward": 100, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Before you lead anyone, sit. Not to get something from her. To see what is doing the wanting."]]}, {"type": "meditate", "at": "temple", "offset": [0, -64], "text": "Go to the altar and press Interact to meditate."}, {"type": "talk", "lines": [["Min-Hapi", "Moshe. Is that the one who left, or the one who came back?"], ["Moshe Reed", "Both. Neither. I don't know."], ["Min-Hapi", "Good. A man who is certain what he is will soon be certain what others are."], ["Min-Hapi", "I will not fight for you. Seven hands, and each is for showing."]]}, {"type": "choice", "speaker": "Moshe Reed", "prompt": "What do you ask of her?", "options": [{"text": "Give me power to take the Grove back.", "stat": "reputation", "gain": 6, "reply": [["Min-Hapi", "You have hands. Notice how quickly they wished to be fists."]]}, {"text": "Show me what the neighbours need.", "stat": "discernment", "gain": 8, "reply": [["Min-Hapi", "A meal. A lamp that works. Someone who remembers their names. Begin there."]]}, {"text": "Say nothing. Keep sitting.", "stat": "discernment", "gain": 12, "reply": [["", "The lamp gutters, steadies, and is not the same flame. Nothing is said for a long while."]]}]}]},
+ {"id": "m3", "chapter": 1, "title": "The Kitchen", "start": "kitchen", "giver": "jacob", "reward": 120, "steps": [{"type": "talk", "lines": [["Sir Jacob", "The kitchen has pots and no rice. There is a delivery waiting on Lotus Boulevard."], ["Moshe Reed", "A grocery run. This is the war?"], ["Sir Jacob", "This is what the war is for."]]}, {"type": "enter_vehicle", "vehicle": "temple_kitchen_van", "at": "kitchen", "text": "Take the Temple Kitchen Van."}, {"type": "goto", "at": "diner", "radius": 10, "vehicle": true, "text": "Collect the supplies at the Blue Nile Diner."}, {"type": "goto", "at": "kitchen", "radius": 10, "vehicle": true, "text": "Bring the supplies back. Drive with care."}]},
+ {"id": "m4", "chapter": 1, "title": "Iron From Elsewhere", "start": "garage", "giver": "sean", "reward": 200, "steps": [{"type": "talk", "lines": [["Master Sean", "Prophet! Good, you can carry things. Serpents dropped a crate by their corner and left two lads on it."], ["Moshe Reed", "What's in it?"], ["Master Sean", "If I knew, I wouldn't need it. Fists or talk, I don't mind which. Bring it here."]]}, {"type": "defeat", "faction": "serpents", "count": 2, "pos": [-720, 3360], "text": "Deal with the two Serpents guarding the crate (fight, or press Interact to negotiate)."}, {"type": "collect", "pos": [-720, 3360], "text": "Pick up the crate."}, {"type": "goto", "at": "garage", "radius": 8, "text": "Take the crate to Master Sean."}, {"type": "talk", "lines": [["Master Sean", "Look at that grain. No foundry on Earth draws metal like this."], ["Moshe Reed", "Then where?"], ["Master Sean", "Red planet, if the Horizon broadcasts are right. Don't believe me. Test it. I'm going to."]]}]},
+ {"id": "m5", "chapter": 1, "title": "Green on the Corner", "start": "temple", "giver": "jacob", "reward": 300, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Families on Grove Street are paying the Serpents to be left alone. Stand with them today."], ["Moshe Reed", "And the Serpent boys? Some of them sat in this temple as children."], ["Sir Jacob", "Then remember that while you stand."]]}, {"type": "capture", "district": "emerald_grove", "pos": [-960, 3168], "text": "Reclaim Emerald Grove at the corner banner."}, {"type": "talk", "lines": [["Sir Jacob", "It is ours today."], ["Moshe Reed", "Today?"], ["Sir Jacob", "Nothing is ours longer than that. We will have to keep being worth it."]]}]},
+ {"id": "m6", "chapter": 1, "title": "The Seventh Lamp", "start": "temple", "giver": "jacob", "reward": 250, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Tonight is the lamp festival. Or it was. Light the seventh and see who comes."]]}, {"type": "meditate", "at": "temple", "offset": [0, -64], "night": true, "text": "Return to the altar after dark (19:00 onward) and meditate."}, {"type": "talk", "lines": [["Min-Hapi", "Look up, Moshe."], ["", "Above the harbor, for the length of a breath, there is a structure where stars should be."], ["Moshe Reed", "Something is covering the sky."], ["Min-Hapi", "Something was told to protect it, and forgot the difference between protecting and keeping."], ["Moshe Reed", "Then I will break it."], ["Min-Hapi", "Perhaps. When you do, what will you put in its place? Answer before, not after."], ["Master Sean", "Moshe! That box of yours just started transmitting. It's saying our street name."]]}]},
+ {"id": "m7", "chapter": 2, "title": "Walls That Speak", "start": "kitchen", "giver": "jacob", "reward": 250, "steps": [{"type": "talk", "lines": [["Sir Jacob", "The corner is green, and the walls still say otherwise."], ["Moshe Reed", "It's paint."], ["Sir Jacob", "Children learn to read from those walls. Answer them."]]}, {"type": "paint", "count": 3, "text": "Paint over three Serpent sigils (red squares on the radar; hold Interact)."}, {"type": "talk", "lines": [["Sir Jacob", "A woman on Grove Street asked who was painting. I told her: a neighbour."]]}]},
+ {"id": "m8", "chapter": 2, "title": "Three Who Listen", "start": "temple", "giver": "jacob", "reward": 300, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Two of the old disciples are waiting to see whether you are worth returning for."], ["Moshe Reed", "Where?"], ["Sir Jacob", "Where they always were. Stand before them and ask. Do not command."]]}, {"type": "recruit", "count": 2, "pos": [-960, 2660], "text": "Face each disciple and press Recruit."}, {"type": "goto", "at": "temple", "radius": 10, "text": "Walk your disciples into the Temple."}, {"type": "talk", "lines": [["Sir Jacob", "Three lamps where there was one."], ["Moshe Reed", "They followed me."], ["Sir Jacob", "Today they walked beside you. Mind which word you keep."]]}]},
+ {"id": "m9", "chapter": 2, "title": "The Red Ledger", "start": "garage", "giver": "sean", "reward": 350, "steps": [{"type": "talk", "lines": [["Master Sean", "A Serpent courier does his rounds at this hour. I want to know where the money sleeps."], ["Moshe Reed", "And if he sees me?"], ["Master Sean", "Then it sleeps somewhere else. Stay back. Not too far back."]]}, {"type": "tail", "seconds": 35, "vehicle": "serpent_gt", "pos": [-960, 3168], "text": "Follow the red car. Stay between 9 and 70 metres."}, {"type": "talk", "lines": [["Master Sean", "Redwater. Under the pumping station."], ["Moshe Reed", "What is under a pumping station?"], ["Master Sean", "Nothing that needs that much cooling."]]}]},
+ {"id": "m10", "chapter": 2, "title": "Out the Window", "start": "temple", "giver": "jacob", "reward": 400, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Four Serpent lookouts are watching who goes into the kitchen. Some families have stopped coming."], ["Moshe Reed", "You want them shot."], ["Sir Jacob", "I want them gone. If you have a way that leaves them breathing, take it."]]}, {"type": "give", "weapon": "smg", "ammo": 180}, {"type": "defeat", "faction": "serpents", "count": 4, "pos": [-864, 2784], "text": "Drive off the four lookouts (on foot or from a car window), or negotiate."}, {"type": "talk", "lines": [["Sir Jacob", "The families can come in. Whether they should thank us for how it was done is another question."]]}]},
+ {"id": "m11", "chapter": 2, "title": "Rice Before Noon", "start": "kitchen", "giver": "jacob", "reward": 350, "steps": [{"type": "talk", "lines": [["Sir Jacob", "Three houses cannot walk to us. The food is hot now."], ["Moshe Reed", "How long is it hot?"], ["Sir Jacob", "Less long than you would like."]]}, {"type": "enter_vehicle", "vehicle": "temple_kitchen_van", "at": "kitchen", "text": "Take the Temple Kitchen Van."}, {"type": "goto", "pos": [-1152, 2976], "radius": 10, "vehicle": true, "timer": 45, "text": "First house."}, {"type": "goto", "pos": [-768, 3264], "radius": 10, "vehicle": true, "timer": 50, "text": "Second house."}, {"type": "goto", "pos": [-1056, 2688], "radius": 10, "vehicle": true, "timer": 55, "text": "Third house."}, {"type": "talk", "lines": [["", "An old man takes the bowl with both hands and does not ask what you believe."]]}]},
+ {"id": "m12", "chapter": 2, "title": "The Courier", "start": "garage", "giver": "sean", "reward": 500, "steps": [{"type": "talk", "lines": [["Master Sean", "The courier is moving something tonight and it is not money. My box screams when he passes."], ["Moshe Reed", "You want the car."], ["Master Sean", "I want what's in the boot. The car may arrive in pieces."]]}, {"type": "chase", "vehicle": "redwater_brute", "pos": [-864, 3072], "text": "Stop the courier's car: ram it or shoot it."}, {"type": "collect", "follow": true, "text": "Take the case from the car."}, {"type": "goto", "at": "garage", "radius": 9, "text": "Bring the case to Master Sean."}, {"type": "talk", "lines": [["Master Sean", "It is a key. Martian work."], ["Moshe Reed", "A key to what?"], ["Master Sean", "To whatever they intend to open under us."]]}]},
+ {"id": "m13", "chapter": 2, "title": "Hold the Temple", "start": "temple", "giver": "jacob", "reward": 900, "steps": [{"type": "talk", "lines": [["Sir Jacob", "They want their key, and they know whose house you pray in."], ["Moshe Reed", "Get everyone inside."], ["Sir Jacob", "They are inside. That is why you are outside."]]}, {"type": "give", "weapon": "pistol", "ammo": 96}, {"type": "survive", "waves": 3, "faction": "serpents", "pos": [-960, 2640], "text": "Hold the Temple steps against three waves."}, {"type": "talk", "lines": [["Min-Hapi", "You defended a house of stone."], ["Moshe Reed", "I defended the people in it."], ["Min-Hapi", "Then remember which was which when the stone is threatened and the people are not."], ["Sir Jacob", "The Brotherhood stands, Moshe. Now we find out what we have stood up."]]}]}
 ]

@@ -8,6 +8,14 @@ var marker = null         # Vector3 or null
 var _items: Array = []
 var _foes: Array = []
 var _busy := false
+var time_left := 0.0
+var quarry: Vehicle
+var disciples: Array = []
+var wave := 0
+var _progress := 0.0
+var _near := 0.0
+var _far := 0.0
+var _base := 0
 
 func mission(id: String) -> Dictionary:
 	for m in Game.missions:
@@ -45,7 +53,17 @@ func objective() -> String:
 	if Game.mission_active == "":
 		var n := next_available()
 		return "" if n.is_empty() else "Next: %s (%s)" % [n.title, MapData.place(n.start).name]
-	return step.get("text", "")
+	var text: String = step.get("text", "")
+	match step.get("type", ""):
+		"paint": text += "  %d/%d" % [mini(step_count(), int(step.count)), int(step.count)]
+		"tail": text += "  %d%%" % int(_progress / float(step.seconds) * 100.0)
+		"survive": text += "  wave %d/%d" % [wave, int(step.waves)]
+	if step.has("timer"):
+		text += "  %ds" % int(ceilf(time_left))
+	return text
+
+func step_count() -> int:
+	return Game.flags.get("sigils", []).size() - _base
 
 func _clear_step() -> void:
 	for i in _items:
@@ -54,7 +72,7 @@ func _clear_step() -> void:
 	_items.clear()
 	for f in _foes:
 		if is_instance_valid(f):
-			f.mission_tag = ""
+			f.mission_tag = ""  # leftovers despawn like anyone else
 	_foes.clear()
 	marker = null
 
@@ -67,7 +85,32 @@ func _enter_step() -> void:
 		_complete(m)
 		return
 	step = m.steps[Game.mission_step]
+	time_left = float(step.get("timer", 0.0))
+	_progress = 0.0
+	_near = 0.0
+	_far = 0.0
 	match step.type:
+		"paint":
+			_base = Game.flags.get("sigils", []).size()
+		"give":
+			Game.give(step.weapon, int(step.ammo))
+			Game.say("Received: %s" % Arsenal.get_def(step.weapon).name)
+			_advance.call_deferred()
+		"recruit":
+			marker = pos_of(step)
+			disciples.clear()
+			for i in int(step.count):
+				var n: NPC = world.population.spawn_npc(pos_of(step) + Vector3(i * 4.0 - 2.0, 0, 0), "gang", "brotherhood")
+				n.state = "idle"
+				n.mission_tag = "disciple"
+				n.name_tag("Disciple", Color(0.5, 1.0, 0.7))
+				disciples.append(n)
+		"tail", "chase":
+			_spawn_quarry()
+		"survive":
+			marker = pos_of(step)
+			wave = 0
+			_next_wave()
 		"talk":
 			_busy = true
 			Game.dialogue_requested.emit(step.lines, _advance)
@@ -85,7 +128,12 @@ func _enter_step() -> void:
 		"goto", "meditate":
 			marker = pos_of(step)
 		"collect":
-			marker = pos_of(step)
+			if not step.get("follow", false):
+				marker = pos_of(step)
+			elif quarry != null and is_instance_valid(quarry):
+				marker = quarry.global_position + quarry.global_transform.basis.z * (quarry.spec.l * 0.5 + 1.2)
+			else:
+				marker = world.player.global_position + Vector3(3, 0, 0)
 			var crate := MeshInstance3D.new()
 			var box := BoxMesh.new()
 			box.size = Vector3(0.9, 0.7, 0.9)
@@ -124,6 +172,7 @@ func _advance() -> void:
 	_enter_step()
 
 func _complete(m: Dictionary) -> void:
+	_release_quarry()
 	Game.missions_done.append(m.id)
 	Game.mission_active = ""
 	step = {}
@@ -134,12 +183,17 @@ func _complete(m: Dictionary) -> void:
 	world.hud.banner("MISSION PASSED", "%s    +$%d    RESPECT +" % [m.title, int(m.reward)], Color(0.98, 0.8, 0.3))
 	Game.story_event.emit(m.id)
 	if next_available().is_empty():
-		Game.say("Chapter I complete. The later chapters are not built yet; the city stays open.")
+		Game.say("Chapter II complete. The later chapters are not built yet; the city stays open.")
+		world.hud.banner("CHAPTER II COMPLETE", "Rise of the Brotherhood", Color(0.5, 1.0, 0.65), 6.0)
 
 func fail(reason: String) -> void:
 	if Game.mission_active == "":
 		return
 	_clear_step()
+	_release_quarry()
+	for n in disciples:
+		if is_instance_valid(n) and n.kind != "ally":
+			n.queue_free()
 	for v in world.population.cars:
 		if is_instance_valid(v) and v.has_meta("mission") and v.driver != "player":
 			v.queue_free()
@@ -183,12 +237,15 @@ func negotiate() -> bool:
 		_advance()
 	return true
 
-func tick(_delta: float) -> void:
+func tick(delta: float) -> void:
 	if Game.mission_active == "" or _busy:
 		return
 	var p: Player = world.player
 	var pos := p.global_position
 	var flat := Vector2(pos.x, pos.z)
+	_tick_new(delta, pos)
+	if Game.mission_active == "" or _busy:
+		return
 	match step.get("type", ""):
 		"enter_vehicle":
 			if p.vehicle != null and p.vehicle.spec.id == step.vehicle:
@@ -220,3 +277,106 @@ func capture_pos(district: String):
 	if step.get("type") == "capture" and step.district == district:
 		return marker
 	return null
+
+func _spawn_quarry() -> void:
+	var at := pos_of(step)
+	var line := Vector2(at.x, roundf(at.z / 96.0) * 96.0)
+	var dir := Vector2(1, 0)
+	var p := line + Population.lane_offset(dir)
+	quarry = world.population.spawn_vehicle(step.vehicle, Vector3(p.x, 0.3, p.y), -PI * 0.5, Color(0.62, 0.05, 0.08))
+	quarry.driver = "ai"
+	quarry.ai_dir = dir
+	quarry.ai_next = Vector2((floorf(line.x / 96.0) + 1.0) * 96.0, line.y)
+	quarry.set_rider(true)
+	if step.type == "chase":
+		quarry.panic = 9999.0
+	marker = quarry.global_position
+
+func _next_wave() -> void:
+	wave += 1
+	for i in 2 + wave:
+		var a := -PI * 0.5 + (i - (1 + wave) * 0.5) * 0.5
+		var p: Vector3 = marker + Vector3(cos(a) * 24.0, 0.3, -sin(a) * 24.0)
+		var n: NPC = world.population.spawn_npc(p, "gang", step.faction)
+		n.mission_tag = "mission"
+		n.health = 35.0 + wave * 8.0
+		n.armed = wave >= 2 and i % 3 == 0
+		n.weapon = "pistol"
+		n.engage(world.player)
+		_foes.append(n)
+	Game.say("Wave %d of %d" % [wave, int(step.waves)])
+
+func _release_quarry() -> void:
+	if quarry != null and is_instance_valid(quarry):
+		quarry.ambient = true
+		quarry.panic = 0.0
+	quarry = null
+
+func _tick_new(delta: float, pos: Vector3) -> void:
+	if step.has("timer"):
+		time_left -= delta
+		if time_left <= 0.0:
+			fail("too slow")
+			return
+	match step.get("type", ""):
+		"paint":
+			# point at the nearest mark still standing
+			var best := 1e9
+			for s in world.sigils.spots:
+				if not world.sigils.painted(s.id) and pos.distance_to(s.pos) < best:
+					best = pos.distance_to(s.pos)
+					marker = s.pos + Vector3(-1.2, 0.3, 0)
+			if step_count() >= int(step.count):
+				_advance()
+		"recruit":
+			var joined := 0
+			for n in disciples:
+				if is_instance_valid(n) and n.kind == "ally":
+					joined += 1
+			if joined >= int(step.count):
+				_advance()
+		"tail":
+			if quarry == null or not is_instance_valid(quarry) or quarry.wrecked or quarry.health < 80.0:
+				fail("the courier was spooked")
+				return
+			marker = quarry.global_position
+			var d := Vector2(pos.x - marker.x, pos.z - marker.z).length()
+			_near = _near + delta if d < 9.0 else maxf(0.0, _near - delta)
+			_far = _far + delta if d > 70.0 else 0.0
+			if _near > 3.0:
+				fail("you were seen")
+			elif _far > 6.0:
+				fail("you lost the car")
+			else:
+				_progress += delta
+				if _progress >= float(step.seconds):
+					_release_quarry()
+					_advance()
+		"chase":
+			if quarry == null or not is_instance_valid(quarry):
+				fail("the courier got away")
+				return
+			marker = quarry.global_position
+			if quarry.health < 45.0 or quarry.wrecked:
+				if not quarry.wrecked:
+					quarry.driver = ""
+					quarry.speed = 0.0
+					quarry.panic = 0.0
+					quarry.set_rider(false)
+				_advance()
+			elif Vector2(pos.x - marker.x, pos.z - marker.z).length() > 260.0:
+				fail("the courier got away")
+		"survive":
+			var standing := 0
+			for f in _foes:
+				if is_instance_valid(f) and f.alive():
+					standing += 1
+			if pos.distance_to(marker) > 90.0:
+				_far += delta
+				if _far > 10.0:
+					fail("the Temple was left undefended")
+			elif standing == 0:
+				if wave >= int(step.waves):
+					_advance()
+				else:
+					_next_wave()

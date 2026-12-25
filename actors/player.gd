@@ -27,6 +27,7 @@ var wheel_open := false
 var wheel_vec := Vector2.ZERO
 var _wheel_held := -1.0
 var _auto_lock := false
+var cinematic := false    # a cutscene owns the camera
 var parachute := false   # carried: granted on leaving an aircraft
 var falling := false     # free fall or under canopy
 var canopy: Node3D
@@ -304,6 +305,8 @@ func _physics_process(delta: float) -> void:
 	var mode := "walk"
 	if blocking:
 		mode = "block"
+	elif cinematic:
+		mode = "talk" if world.cutscene.speaker == self else "walk"
 	elif meditating:
 		mode = "meditate"
 	elif swimming:
@@ -519,6 +522,8 @@ func _driveby() -> void:
 	fire(id, from, to, [get_rid(), vehicle.get_rid()])
 
 func _camera(delta: float) -> void:
+	if cinematic:
+		return
 	cooldown = maxf(0.0, cooldown - delta) if vehicle != null else cooldown
 	var joy := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	if joy.length() > 0.2:

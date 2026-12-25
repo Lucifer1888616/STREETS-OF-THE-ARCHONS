@@ -15,6 +15,8 @@ var stunts: Stunts
 var sigils: Sigils
 var phone: Phone
 var minigames: Minigames
+var cutscene: Cutscene
+var street: StreetLife
 var hand: Array = []   # blackjack: your cards
 var dealer: Array = []
 var hud: Hud
@@ -59,7 +61,9 @@ func _ready() -> void:
 	sigils = Sigils.new()
 	phone = Phone.new()
 	minigames = Minigames.new()
-	for s in [wanted, territory, missions, activities, pickups, stunts, sigils, phone, minigames]:
+	cutscene = Cutscene.new()
+	street = StreetLife.new()
+	for s in [wanted, territory, missions, activities, pickups, stunts, sigils, phone, minigames, cutscene, street]:
 		s.world = self
 		add_child(s)
 	_search = Node3D.new()
@@ -141,6 +145,8 @@ func reset_world() -> void:
 	stunts.reset()
 	sigils.progress = 0.0
 	phone.reset()
+	cutscene.stop()
+	street.reset()
 	minigames.stop()
 	player.fold_chute()
 	hand.clear()
@@ -1137,7 +1143,7 @@ func recruit() -> void:
 	var n := nearest_target(player.global_position, player.forward(), 4.0, true)
 	if n != null and n.kind == "gang" and n.faction == "brotherhood":
 		var cap := 1 + int(Game.stats.reputation / 25.0)
-		if allies.size() >= cap:
+		if allies.size() >= cap and n.mission_tag != "disciple":
 			Game.say("Your reputation supports only %d companion(s)." % cap)
 			return
 		n.kind = "ally"
@@ -1178,6 +1184,8 @@ func _process(delta: float) -> void:
 	sigils.tick(delta)
 	phone.tick(delta)
 	minigames.tick(delta)
+	cutscene.tick(delta)
+	street.tick(delta, focus)
 	population.ambush_check(delta, focus)
 	_position_givers()
 	_update_signals()
@@ -1197,7 +1205,7 @@ func _update_marker() -> void:
 		var n := missions.next_available()
 		if not n.is_empty():
 			m = givers[n.giver].global_position
-	marker_node.visible = m != null
+	marker_node.visible = m != null and not cutscene.active
 	if m != null:
 		marker_node.global_position = m + Vector3(0, 1.2, 0)
 		marker_node.rotation.y += 0.02

@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.8: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.9: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -47,7 +47,7 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 - **Jobs:** Interact inside a VIGIL patrol car (vigilante) or the ambulance by the kitchen (medic).
 
 ## First steps
-You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I.
+You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I. Chapters I and II (13 missions) are playable.
 
 ## Develop
     godot --headless --import

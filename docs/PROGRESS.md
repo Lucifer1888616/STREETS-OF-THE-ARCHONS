@@ -1,4 +1,15 @@
-# Progress (version 0.8)
+# Progress (version 0.9)
+
+## New in 0.9
+- **Chapter II, "Rise of the Brotherhood":** seven missions with tailing, chasing, painting,
+  recruiting, timed deliveries, a drive-off and a three-wave defence. All played through by tests.
+- Cutscene camera with letterbox, shot and reverse shot, gestures; Min-Hapi appears when speaking.
+- Shop signboards, projecting signs, balconies, fire escapes, window boxes, shutters, shrubs,
+  mailboxes, aerials, carports, grass tufts.
+- Street life: people chatting, sitting and dancing; pigeons that scatter.
+- Software rendering now draws up to ~370,000 triangles and ~1,100 draw calls in a shop street.
+  Frame rate on a GPU is still unmeasured; lower Draw distance if it stutters.
+
 
 ## New in 0.8 (tested by the `signature` group)
 - Mod garage with nitrous, wheels, spoiler, underglow and hydraulics, kept in storage.
@@ -105,7 +116,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapters II-VIII (about 64 of the roughly 70 missions) and the multiple endings.
+- Chapters III-VIII (about 57 of the roughly 70 missions) and the multiple endings.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.

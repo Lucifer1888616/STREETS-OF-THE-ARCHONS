@@ -17,6 +17,8 @@ var down_time := 0.0
 var armed := false
 var weapon := "pistol"
 var stun := 0.0
+var talking := false
+var pose := ""            # idle business: talk, bench, dance
 var full := 0.0          # health when first hurt, for the target marker
 var knock := Vector3.ZERO
 var _blocked := 0.0
@@ -190,6 +192,13 @@ func _physics_process(delta: float) -> void:
 	if armed:
 		fig.set_weapon(weapon)
 	fig.gun.visible = armed and state == "fight"
+	if state == "idle" and mode == "walk":
+		if talking:
+			mode = "talk"
+		elif pose != "":
+			mode = pose
+			if pose == "talk" and fmod(fig.phase, 9.0) > 4.5:
+				mode = "walk"  # listen for a while
 	fig.animate(delta, Vector2(want.x, want.z).length(), mode)
 
 func _strike(dist: float) -> void:

@@ -341,6 +341,26 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			arms = [Vector3(2.9, 0, -0.25), Vector3(2.9, 0, 0.25)]
 			elbows = [0.2, 0.2]
 			knees = [-0.3, -0.3]
+		"talk":
+			var beat := sin(phase * 2.3)
+			arms = [Vector3(0.25 + maxf(0.0, beat) * 0.4, 0, -0.18), Vector3(0.55 + beat * 0.3, 0, 0.15)]
+			elbows = [0.7 + maxf(0.0, beat) * 0.5, 1.25 - beat * 0.35]
+			head = Vector3(sin(phase * 3.1) * 0.06, sin(phase * 0.9) * 0.18, 0)
+		"bench":
+			hips.y = 0.57
+			legs = [Vector3(1.45, 0.08, -0.1), Vector3(1.45, -0.08, 0.1)]
+			knees = [-1.45, -1.45]
+			arms = [Vector3(0.45, 0, -0.12), Vector3(0.45, 0, 0.12)]
+			elbows = [0.55, 0.55]
+			head.y = sin(phase * 0.5) * 0.35
+		"dance":
+			var b := sin(phase * 4.2)
+			hips.y = 0.9 + absf(b) * 0.05
+			torso = Vector3(0.0, b * 0.35, b * 0.1)
+			arms = [Vector3(0.9 + b * 0.8, 0, -0.5), Vector3(0.9 - b * 0.8, 0, 0.5)]
+			elbows = [1.3, 1.3]
+			legs = [Vector3(maxf(0.0, b) * 0.4, 0, -0.08), Vector3(maxf(0.0, -b) * 0.4, 0, 0.08)]
+			knees = [-maxf(0.0, b) * 0.7, -maxf(0.0, -b) * 0.7]
 		"drive":
 			hips.y = 0.56
 			legs = [Vector3(1.52, 0, -0.04), Vector3(1.52, 0, 0.04)]

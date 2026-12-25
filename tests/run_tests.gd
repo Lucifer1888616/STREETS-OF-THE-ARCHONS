@@ -71,6 +71,8 @@ func _ready() -> void:
 	await test_action()
 	await test_feel()
 	await test_signature()
+	await test_chapter_two()
+	await test_scenes()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -936,6 +938,7 @@ func test_feel() -> void:
 	await frames(20)
 	var bag: NPC = await _person(road + Vector3(0, 0, -1.4), "gang", "serpents")
 	bag.health = 500.0
+	bag.armed = false
 	bag.state = "idle"
 	p.cam_yaw = 0.0
 	p.rotation.y = 0.0
@@ -1220,3 +1223,186 @@ func test_signature() -> void:
 	check(mine.health < 100.0 and mine.speed < 15.0, "driving into something at speed is a crash (%.0f%% health)" % mine.health)
 	check(flat(at, theirs.global_position) > 1.0, "a rammed car gets shoved (%.1f m)" % flat(at, theirs.global_position))
 	await _clear()
+
+func _start(id: String) -> void:
+	check(main.missions.start(id), id + " starts")
+	await frames(3)
+	await skip_dialogue()
+	await frames(5)
+
+func _finish_talk(id: String) -> void:
+	await frames(5)
+	await skip_dialogue()
+	await frames(3)
+	check(Game.missions_done.has(id), id + " complete")
+
+func test_chapter_two() -> void:
+	print("chapter II")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	Game.missions_done = ["m1", "m2", "m3", "m4", "m5", "m6"]
+	Game.money = 1000
+	check(ms.next_available().id == "m7", "chapter II follows chapter I")
+	# m7: paint the walls
+	await _start("m7")
+	for i in 3:
+		check(ms.marker != null, "radar points at a sigil")
+		main.sigils.paint(i)
+		await frames(3)
+	await _finish_talk("m7")
+	# m8: recruit two disciples and bring them in
+	await _start("m8")
+	check(ms.disciples.size() == 2, "two disciples are waiting")
+	for n in ms.disciples.duplicate():
+		main._place_player(n.global_position + Vector3(0, 0.2, 2.2))
+		await frames(10)
+		p.cam_yaw = 0.0
+		p.rotation.y = 0.0
+		main.recruit()
+		await frames(5)
+	check(ms.step.type == "goto", "both recruited despite the reputation cap")
+	await _goto(ms.marker)
+	await _finish_talk("m8")
+	for n in main.population.peds:
+		if is_instance_valid(n) and n.kind == "ally":
+			n.queue_free()
+	await quiet()
+	# m9: tail the courier, first badly, then well
+	await _start("m9")
+	var q: Vehicle = ms.quarry
+	check(q != null, "a courier car to follow")
+	for i in 600:
+		await get_tree().physics_frame
+		if Game.mission_active == "":
+			break
+		p.global_position = q.global_position + Vector3(0, 0.5, 4.0)
+	check(Game.mission_active == "" and not Game.missions_done.has("m9"), "crowding the courier fails the job")
+	await quiet()
+	await _start("m9")
+	q = ms.quarry
+	for i in 3600:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "tail" or not is_instance_valid(q):
+			break
+		var back := -Vector3(q.ai_dir.x, 0, q.ai_dir.y) * 25.0
+		p.global_position = q.global_position + back + Vector3(0, 0.3, 0)
+		p.velocity = Vector3.ZERO
+		Game.health = Game.max_health()
+	await _finish_talk("m9")
+	await quiet()
+	# m10: the lookouts
+	await _start("m10")
+	check(Game.weapons.has("smg") and Game.rounds("smg") >= 180 and ms.step.type == "defeat", "the job comes with a weapon")
+	for f in ms._foes:
+		f.hurt(999.0, p)
+	await _finish_talk("m10")
+	await quiet()
+	# m11: hot food, on the clock
+	await _start("m11")
+	var van: Vehicle = null
+	for v in main.population.cars:
+		if is_instance_valid(v) and v.has_meta("mission") and v.spec.id == "temple_kitchen_van":
+			van = v
+	await _goto(van.global_position + Vector3(-2.5, 0, 0))
+	main.enter_vehicle(van)
+	await frames(5)
+	check(ms.time_left > 30.0 and ms.objective().ends_with("s"), "a countdown is running")
+	ms.time_left = 0.05
+	await frames(10)
+	check(Game.mission_active == "", "running out of time fails it")
+	main.exit_vehicle()
+	await quiet()
+	await _start("m11")
+	for v in main.population.cars:
+		if is_instance_valid(v) and v.has_meta("mission") and v.spec.id == "temple_kitchen_van" and not v.is_queued_for_deletion():
+			van = v
+	await _goto(van.global_position + Vector3(-2.5, 0, 0))
+	main.enter_vehicle(van)
+	await frames(5)
+	for i in 3:
+		await _goto(ms.marker)
+		await frames(10)
+	await _finish_talk("m11")
+	main.exit_vehicle()
+	await quiet()
+	# m12: chase, take the case, deliver it
+	main._place_player(Vector3(-864, 0.3, 3040))
+	await _start("m12")
+	q = ms.quarry
+	var from := q.global_position
+	await frames(150)
+	check(flat(from, q.global_position) > 15.0, "the courier runs")
+	main.damage(q, 120.0, p)
+	await frames(5)
+	check(ms.step.type == "collect", "wrecking or crippling the car stops him")
+	await frames(10)
+	if ms.step.type == "collect":
+		await _goto(ms.marker)
+	check(ms.step.get("type") == "goto", "the case is recovered")
+	Game.health = Game.max_health()
+	main.wanted.reset()
+	await _goto(ms.marker)
+	await _finish_talk("m12")
+	await quiet()
+	# m13: three waves
+	main._place_player(Vector3(-960, 0.3, 2640))
+	await _start("m13")
+	var seen := 0
+	for w in 6:
+		if ms.step.get("type") != "survive":
+			break
+		seen = maxi(seen, ms.wave)
+		for f in ms._foes:
+			if is_instance_valid(f) and f.alive():
+				f.hurt(999.0, p)
+		Game.health = Game.max_health()
+		await frames(10)
+	check(seen == 3, "three waves attack the Temple")
+	await _finish_talk("m13")
+	check(Game.missions_done.size() == Game.missions.size() and main.hud.banner_title == "CHAPTER II COMPLETE", "Chapter II finished (%d missions in all)" % Game.missions_done.size())
+	await quiet()
+
+func test_scenes() -> void:
+	print("scenes and street life")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	var jacob: NPC = main.givers.jacob
+	main._place_player(jacob.global_position + Vector3(0, 0.2, 2.5))
+	await frames(20)
+	Game.dialogue_requested.emit([["Sir Jacob", "Sit."], ["Moshe Reed", "Here?"], ["Min-Hapi", "Anywhere."]], Callable())
+	await frames(5)
+	check(main.cutscene.active and p.cinematic and main.cutscene.speaker == jacob, "a cutscene frames the speaker")
+	var first: Vector3 = p.cam.global_position
+	check(first.distance_to(jacob.global_position) < 4.0 and jacob.talking, "close on Sir Jacob, who gestures")
+	check(not main.marker_node.visible, "no mission marker in the shot")
+	main.hud.advance_dialogue()
+	await frames(3)
+	check(main.cutscene.speaker == p and p.cam.global_position.distance_to(first) > 1.0, "reverse shot on the reply")
+	main.hud.advance_dialogue()
+	await frames(3)
+	check(main.cutscene.speaker is MinHapi, "Min-Hapi appears to speak")
+	main.hud.advance_dialogue()
+	await frames(5)
+	check(not main.cutscene.active and not p.cinematic and not p.frozen, "control returns afterwards")
+	# street life
+	main._place_player(Vector3(-1056, 0.3, 3040))
+	await frames(10)
+	var group: Array = main.street.spawn_group("chat", Vector3(-1046.8, 0.1, 3040))
+	await frames(5)
+	check(group.size() == 2 and group[0].pose == "talk" and group[0].state == "idle", "people stop to chat")
+	main.panic(group[0].global_position, 10.0)
+	await frames(5)
+	check(group[0].state == "flee", "and run when shooting starts")
+	main._place_player(Vector3(-1056, 0.3, 3100))
+	await frames(5)
+	var flock: Dictionary = main.street.spawn_flock(p.global_position + Vector3(12, 0, 0))
+	await frames(10)
+	check(not flock.flying, "pigeons peck quietly at a distance")
+	p.teleport(flock.node.position + Vector3(2, 0.3, 0))
+	await frames(40)
+	check(flock.flying and flock.birds[0].node.position.y > 0.8, "and take off when you come close")
+	main.street.reset()
+

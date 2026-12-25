@@ -130,6 +130,10 @@ func _draw_overlay() -> void:
 	var p: Player = world.player
 	var rx := s.x - 260.0 * sc
 	var fs := func(v: float) -> int: return int(v * sc)
+	minimap.visible = not world.cutscene.active
+	if world.cutscene.active:
+		_draw_cinema(s, sc, fs)
+		return
 	# clock, money, bars, weapon
 	var hh := int(Game.clock)
 	var mm := int((Game.clock - hh) * 60.0)
@@ -223,6 +227,14 @@ func _draw_overlay() -> void:
 		overlay.draw_rect(Rect2(0, s.y * 0.34, s.x, 130 * sc), Color(0, 0, 0, 0.5 * a))
 		_text(Vector2(0, s.y * 0.34 + 66 * sc), banner_title, fs.call(62), Color(banner_col, a), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 		_text(Vector2(0, s.y * 0.34 + 106 * sc), banner_sub, fs.call(22), Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	_draw_dialogue(s, fs)
+
+func _draw_cinema(s: Vector2, _sc: float, fs: Callable) -> void:
+	overlay.draw_rect(Rect2(0, 0, s.x, s.y * 0.1), Color.BLACK)
+	overlay.draw_rect(Rect2(0, s.y * 0.92, s.x, s.y * 0.08 + 1), Color.BLACK)
+	_draw_dialogue(s, fs)
+
+func _draw_dialogue(s: Vector2, fs: Callable) -> void:
 	if not dialogue.is_empty():
 		var box := Rect2(s.x * 0.14, s.y - 190, s.x * 0.72, 150)
 		overlay.draw_rect(box, Color(0.02, 0.07, 0.05, 0.93))

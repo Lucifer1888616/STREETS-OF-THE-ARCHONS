@@ -283,7 +283,7 @@ static func paint() -> ShaderMaterial:
 static func light_pool() -> ShaderMaterial:
 	return _shader_mat("_pool", "res://gfx/shaders/pool.gdshader")
 
-## Alpha-cut foliage cards. kind: "frond" or "leaves".
+## Alpha-cut foliage cards. kind: "frond", "leaves" or "grass".
 static func foliage(kind: String) -> ShaderMaterial:
 	var key := "_fol_" + kind
 	if _mats.has(key):
@@ -303,6 +303,15 @@ static func foliage(kind: String) -> ShaderMaterial:
 					var g := 0.34 + rng.randf_range(-0.05, 0.08) - d * 0.0012
 					im.set_pixel(x, clampi(y, 0, 127), Color(g * 0.5, g, g * 0.28, 1))
 			im.fill_rect(Rect2i(x, 62, 1, 3), Color(0.35, 0.36, 0.12, 1))
+	elif kind == "grass":
+		for i in 46:
+			var x := rng.randi_range(8, 119)
+			var tall := rng.randi_range(40, 120)
+			var lean := rng.randf_range(-0.35, 0.35)
+			for j in tall:
+				var g := 0.24 + j * 0.0022 + rng.randf_range(-0.02, 0.02)
+				var wx := clampi(x + int(lean * j), 0, 125)
+				im.fill_rect(Rect2i(wx, 127 - j, 3 if j < tall / 2 else 2, 1), Color(g * 0.62, g, g * 0.28, 1))
 	else:
 		for i in 260:
 			var c := Vector2(64, 64) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 54.0
