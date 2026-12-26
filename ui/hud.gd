@@ -145,6 +145,7 @@ func _draw_overlay() -> void:
 	_bar(Vector2(rx + 40 * sc, 116 * sc), 200 * sc, (p.breath if p.swimming else p.stamina) / 100.0, Color(0.3, 0.6, 1.0) if p.swimming else Color(0.3, 0.8, 0.45))
 	var wname: String = Game.weapons[Game.weapon]
 	var wd := Arsenal.get_def(wname)
+	_weapon_icon(Rect2(rx - 84 * sc, 16 * sc, 92 * sc, 92 * sc), wname)
 	if not wd.get("melee", false):
 		for i in Game.skill_level(wname) + 1:
 			overlay.draw_circle(Vector2(rx + (44 + i * 13) * sc, 144 * sc), 4.5 * sc, GOLD)
@@ -267,3 +268,23 @@ func _draw_minigame(s: Vector2, sc: float, fs: Callable) -> void:
 		_text(Vector2(0, s.y * 0.3), "%d reps    %ds" % [g.reps, int(Minigames.PRESS_TIME - g.t) + 1], fs.call(30), GOLD, HORIZONTAL_ALIGNMENT_CENTER, s.x)
 		_bar(Vector2(s.x * 0.5 - 150, s.y * 0.34), 300, g.effort, Color(0.95, 0.6, 0.2))
 		_text(Vector2(0, s.y * 0.4), "LEFT  -  RIGHT", fs.call(18), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+
+## Silhouettes on a unit square.
+const ICONS := {
+	"fists": [[0.24, 0.34, 0.5, 0.36], [0.24, 0.26, 0.11, 0.12], [0.37, 0.23, 0.11, 0.14], [0.5, 0.23, 0.11, 0.14], [0.63, 0.27, 0.11, 0.12], [0.32, 0.68, 0.34, 0.16]],
+	"bat": [[0.14, 0.72, 0.2, 0.08], [0.28, 0.62, 0.2, 0.12], [0.42, 0.5, 0.2, 0.14], [0.55, 0.36, 0.2, 0.17], [0.66, 0.22, 0.2, 0.18]],
+	"pistol": [[0.16, 0.34, 0.68, 0.14], [0.2, 0.48, 0.2, 0.34], [0.4, 0.48, 0.14, 0.1], [0.78, 0.3, 0.06, 0.05]],
+	"smg": [[0.18, 0.32, 0.56, 0.18], [0.74, 0.36, 0.16, 0.06], [0.26, 0.5, 0.13, 0.3], [0.48, 0.5, 0.11, 0.34], [0.08, 0.34, 0.1, 0.08]],
+	"shotgun": [[0.3, 0.34, 0.62, 0.07], [0.42, 0.43, 0.3, 0.09], [0.14, 0.34, 0.2, 0.16], [0.05, 0.42, 0.13, 0.22], [0.3, 0.5, 0.08, 0.14]],
+	"rifle": [[0.24, 0.36, 0.46, 0.16], [0.7, 0.39, 0.25, 0.06], [0.06, 0.38, 0.2, 0.2], [0.34, 0.52, 0.1, 0.18], [0.5, 0.52, 0.12, 0.28], [0.36, 0.26, 0.2, 0.07]],
+}
+
+func _weapon_icon(box: Rect2, id: String) -> void:
+	overlay.draw_rect(box, Color(0.02, 0.06, 0.05, 0.72))
+	overlay.draw_rect(box, GOLD, false, 2.0)
+	for r in ICONS.get(id, []):
+		var part := Rect2(box.position + Vector2(r[0], r[1]) * box.size, Vector2(r[2], r[3]) * box.size)
+		overlay.draw_rect(part.grow(1.5), Color.BLACK)
+	for r in ICONS.get(id, []):
+		var part := Rect2(box.position + Vector2(r[0], r[1]) * box.size, Vector2(r[2], r[3]) * box.size)
+		overlay.draw_rect(part, Color(0.9, 0.92, 0.9))

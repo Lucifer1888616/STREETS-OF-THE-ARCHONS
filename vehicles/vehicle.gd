@@ -203,7 +203,7 @@ func set_rider(on: bool) -> void:
 			rider.position = Vector3(-spec.w * 0.22, 0.05, spec.l * 0.08)
 		elif cls() == "bike":
 			rider.position = Vector3(0, 0.25, 0.1)
-		rider.animate(0.0, 0.0, "sit" if cls() == "bike" or spec.shape == "open" else "drive")
+		rider.animate(0.0, 0.0, "ride" if cls() == "bike" else ("sit" if spec.shape == "open" else "drive"))
 	elif not on and rider != null:
 		rider.queue_free()
 		rider = null

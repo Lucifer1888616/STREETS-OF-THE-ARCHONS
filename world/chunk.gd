@@ -75,6 +75,8 @@ func _city_block(kit: MeshKit, props: MeshKit, o: Vector3, d: Dictionary) -> voi
 		lot = "sand"
 	_ground(kit, x + i0 + sw, z + i0 + sw, x + i1 - sw, z + i1 - sw, 0.05, Mats.make(lot), 8.0)
 
+	if detail and Settings.detail:
+		_ground_detail(kit, o, rng, style, lot)
 	var centre := o + Vector3(b * 0.5, 0, b * 0.5)
 	if not Landmarks.occupies(o):
 		match style:
@@ -90,12 +92,48 @@ func _city_block(kit: MeshKit, props: MeshKit, o: Vector3, d: Dictionary) -> voi
 				_port(kit, o, rng)
 	if detail:
 		_street_props(props, o, rng, style, d)
-		if lot == "grass" and not Landmarks.occupies(o):
+		if lot == "grass" and Settings.detail and not Landmarks.occupies(o):
 			var lawn := MeshKit.new()
 			_grass(lawn, o, rng)
 			var mi := lawn.attach(self, false)
 			mi.visibility_range_end = 75.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Raised kerbs, lane arrows, parking bays and bare patches. None of it collides.
+func _ground_detail(k: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String, lot: String) -> void:
+	var m := Mats.vcol()
+	var b := MapData.BLOCK
+	var rw := MapData.ROAD_W * 0.5
+	var kerb := Color(0.68, 0.66, 0.6)
+	var run := b - rw * 2.0
+	if not MapData.road_closed(o.x, o.z + 48.0):
+		k.cbox(m, o + Vector3(rw + 0.12, 0.09, b * 0.5), Vector3(0.24, 0.12, run), kerb)
+		k.cbox(m, o + Vector3(b - rw - 0.12, 0.09, b * 0.5), Vector3(0.24, 0.12, run), kerb)
+		var white := Color(0.8, 0.8, 0.76)
+		var at := o + Vector3(2.9, 0.033, 22.0)
+		k.cbox(m, at, Vector3(0.28, 0.006, 2.2), white)
+		for side in [-1.0, 1.0]:
+			k.cbox(m, at + Vector3(side * 0.3, 0, -1.0), Vector3(0.22, 0.006, 1.0), white, Basis(Vector3.UP, side * 0.7))
+	if not MapData.road_closed(o.x + 48.0, o.z):
+		k.cbox(m, o + Vector3(b * 0.5, 0.09, rw + 0.12), Vector3(run, 0.12, 0.24), kerb)
+		k.cbox(m, o + Vector3(b * 0.5, 0.09, b - rw - 0.12), Vector3(run, 0.12, 0.24), kerb)
+	if Landmarks.occupies(o):
+		return
+	if lot == "grass":
+		var dirt := Mats.make("dirt")
+		for i in 7:
+			var p := o + Vector3(rng.randf_range(14.0, 82.0), 0.058 + i * 0.001, rng.randf_range(14.0, 82.0))
+			var r := rng.randf_range(1.2, 3.6)
+			k.prism(dirt, p - Vector3(0, 0.004, 0), r, r * 0.92, 0.004, 9)
+	elif style in ["towers", "industrial", "port", "harbor", "violet"]:
+		# a marked parking strip along the north pavement
+		var line := Color(0.84, 0.82, 0.74)
+		_ground(k, o.x + 14.0, o.z + 10.2, o.x + 82.0, o.z + 15.6, 0.062, Mats.make("asphalt"), 14.0, false)
+		for i in 24:
+			k.cbox(m, o + Vector3(14.4 + i * 2.9, 0.07, 12.9), Vector3(0.1, 0.006, 5.0), line)
+		for i in 5:  # oil drips
+			var p := o + Vector3(rng.randf_range(16.0, 80.0), 0.066, rng.randf_range(11.0, 14.5))
+			k.prism(Mats.flat(Color(0.09, 0.08, 0.08)), p, 0.6, 0.55, 0.004, 8)
 
 func _houses(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String, _d: Dictionary) -> void:
 	var tile := Mats.make("tile")
@@ -109,7 +147,7 @@ func _houses(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String
 			var h := floors * 3.5
 			var p := o + Vector3(21.0 + i * 18.0, h * 0.5, 23.0 if row == 0 else 73.0)
 			var tint: Color = HOUSE_TINTS[rng.randi() % HOUSE_TINTS.size()]
-			var tex := "stucco" if style != "copper" else "brick"
+			var tex := "%s#%d" % ["stucco" if style != "copper" else "brick", rng.randi() % 3]
 			kit.box(Mats.make(tex, tint, 0.0, 0.8), p, Vector3(w, h, dpt), Mats.make("roof"), Vector2(6, 3.5), detail)
 			if detail:
 				kit.roof(tile, p + Vector3(0, h * 0.5 + 0.02, 0), w, dpt, rng.randf_range(1.6, 2.6))
@@ -187,6 +225,7 @@ func _roofline(kit: MeshKit, c: Vector3, sx: float, sz: float, rng: RandomNumber
 
 func _shops(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String) -> void:
 	var wall := "stucco" if style == "shops" else ("temple" if style == "old" else "concrete")
+	var mix_brick := style == "shops"
 	for row in 2:
 		var cz := 22.0 if row == 0 else 74.0
 		var cx := 13.0
@@ -202,8 +241,9 @@ func _shops(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String)
 			var tint: Color = HOUSE_TINTS[rng.randi() % HOUSE_TINTS.size()]
 			if style == "violet":
 				tint = Color(0.7, 0.55, 0.9)
-			kit.box(Mats.make("shop", tint, 0.0, 0.9), p + Vector3(0, 1.75, 0), Vector3(w - 0.6, 3.5, 22.0), null, Vector2(6, 3.5), detail)
-			kit.box(Mats.make(wall, tint, 0.0, 0.8), p + Vector3(0, 3.5 + h * 0.5, 0), Vector3(w - 0.6, h, 22.0), Mats.make("roof"), Vector2(6, 3.5), detail)
+			kit.box(Mats.make("shop#%d" % (rng.randi() % 3), tint, 0.0, 0.9), p + Vector3(0, 1.75, 0), Vector3(w - 0.6, 3.5, 22.0), null, Vector2(6, 3.5), detail)
+			var face_tex := wall if wall == "temple" else "%s#%d" % ["brick" if mix_brick and rng.randf() < 0.35 else wall, rng.randi() % 3]
+			kit.box(Mats.make(face_tex, tint, 0.0, 0.8), p + Vector3(0, 3.5 + h * 0.5, 0), Vector3(w - 0.6, h, 22.0), Mats.make("roof"), Vector2(6, 3.5), detail)
 			if detail:
 				_roofline(kit, p + Vector3(0, 3.5 + h, 0), w - 0.6, 22.0, rng, Color(0.72, 0.66, 0.55) if style != "violet" else Color(0.4, 0.28, 0.55))
 				var face := -1.0 if row == 0 else 1.0
@@ -285,7 +325,7 @@ func _towers(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator) -> void:
 			var w := rng.randf_range(22.0, 30.0)
 			var h := rng.randf_range(6.0, 24.0) * 3.5
 			var p := o + Vector3(29.0 + ix * 38.0, h * 0.5, 29.0 + iz * 38.0)
-			var tex := "glass" if rng.randf() < 0.6 else "concrete"
+			var tex := "%s#%d" % ["glass" if rng.randf() < 0.6 else "concrete", rng.randi() % 3]
 			kit.box(Mats.make(tex, Color.WHITE, 0.0, 0.85), p, Vector3(w, h, w), Mats.make("roof"), Vector2(7, 3.5), detail)
 			if detail:
 				_roofline(kit, p + Vector3(0, h * 0.5, 0), w, w, rng, Color(0.45, 0.47, 0.52))

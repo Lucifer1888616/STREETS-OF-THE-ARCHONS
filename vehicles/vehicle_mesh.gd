@@ -594,6 +594,28 @@ static func bike(k: MeshKit, v: Vehicle) -> void:
 	k.tube(paint, head + Vector3(0, -0.05, 0), head + Vector3(0, 0.14, 0.02), 0.035, col)
 	for z in [zf, zr]:
 		v.add_wheel(Vector3(0, r, z), r, 0.08 if pedal else 0.15, "plain")
+	var bar: Vector3 = head + Vector3(0, 0.12, 0.02)
+	if pedal:
+		for side in [-1.0, 1.0]:  # chain ring, pedals and reflectors
+			k.cbox(matte, Vector3(side * 0.16, 0.34 + side * 0.14, 0.05), Vector3(0.14, 0.035, 0.09), DARK)
+		for i in 10:
+			var a := TAU * i / 10.0
+			var b := TAU * (i + 1) / 10.0
+			k.tube(matte, Vector3(0.05, 0.34 + sin(a) * 0.11, 0.05 + cos(a) * 0.11), Vector3(0.05, 0.34 + sin(b) * 0.11, 0.05 + cos(b) * 0.11), 0.012, CHROME, 3)
+		k.cbox(Mats.vglow(), Vector3(0, 0.62, zr + 0.02), Vector3(0.06, 0.08, 0.02), TAIL)
+		return
+	for side in [-1.0, 1.0]:  # mirrors, grips, footpegs, indicators
+		k.tube(matte, bar + Vector3(side * 0.22, 0.02, 0.05), bar + Vector3(side * 0.34, 0.24, 0.02), 0.011, CHROME, 4)
+		k.cbox(paint, bar + Vector3(side * 0.36, 0.26, 0.02), Vector3(0.12, 0.08, 0.04), col)
+		k.tube(matte, Vector3(side * 0.13, 0.36, 0.02), Vector3(side * 0.28, 0.36, 0.02), 0.022, DARK, 5)
+		k.cbox(Mats.vglow(), Vector3(side * 0.14, 0.82, zr + 0.06), Vector3(0.06, 0.05, 0.07), AMBER)
+		shell(k, [_section(-0.12, 0.7, 0.9, 0.04, 0.03), _section(0.02, 0.68, 0.94, 0.05, 0.035)], CHROME)
+	CarDecals.face(k, CarDecals.matte(), Vector3(0, 0.68, zr + 0.16), 0.26, 0.09, 1.0, CarDecals.plate(absi(hash(v.spec.id))))
+	k.cbox(paint, bar + Vector3(0, 0.03, -0.03), Vector3(0.1, 0.05, 0.08), DARK)          # dial
+	for i in 12:  # drive chain
+		var t := i / 11.0
+		k.cbox(matte, Vector3(0.11, lerpf(0.42, r, t), lerpf(0.05, zr, t)), Vector3(0.025, 0.035, 0.05), DARK)
+	k.tube(matte, Vector3(-0.1, 0.4, 0.1), Vector3(-0.3, 0.04, 0.22), 0.018, DARK, 4)      # side stand
 
 static func boat(k: MeshKit, v: Vehicle) -> void:
 	var w: float = v.spec.w
@@ -616,6 +638,18 @@ static func boat(k: MeshKit, v: Vehicle) -> void:
 	k.cquad(paint, Vector3(hw * 0.7, 0.66, -l * 0.08), Vector3(-hw * 0.7, 0.66, -l * 0.08), Vector3(-hw * 0.56, y, -l * 0.02), Vector3(hw * 0.56, y, -l * 0.02), GLASS)
 	k.cquad(paint, Vector3(-hw * 0.7, 0.66, -l * 0.08), Vector3(hw * 0.7, 0.66, -l * 0.08), Vector3(hw * 0.56, y, -l * 0.02), Vector3(-hw * 0.56, y, -l * 0.02), GLASS)
 	k.cbox(matte, Vector3(0, 0.55, l * 0.53), Vector3(0.4, 0.55, 0.34), DARK)
+	k.cbox(paint, Vector3(0, 0.88, l * 0.53), Vector3(0.44, 0.16, 0.42), col)                      # engine cowling
+	for side in [-1.0, 1.0]:
+		for z in [-l * 0.28, l * 0.32]:
+			k.tube(matte, Vector3(side * hw * 0.7, 0.68, z - 0.1), Vector3(side * hw * 0.7, 0.68, z + 0.1), 0.03, CHROME, 5)
+		k.cbox(Mats.vglow(), Vector3(side * hw * 0.32, 0.68, -l * 0.44), Vector3(0.08, 0.06, 0.08), Color(1, 0.1, 0.1) if side < 0 else Color(0.1, 1, 0.3))
+	for i in 8:  # wheel
+		var a := TAU * i / 8.0
+		var b := TAU * (i + 1) / 8.0
+		var c := Vector3(-w * 0.2, 0.96, -l * 0.02 + 0.2)
+		k.tube(matte, c + Vector3(cos(a), sin(a), 0) * 0.17, c + Vector3(cos(b), sin(b), 0) * 0.17, 0.018, DARK, 4)
+	k.tube(matte, Vector3(0, 0.6, l * 0.44), Vector3(0, 1.45, l * 0.46), 0.015, CHROME, 4)
+	k.cbox(matte, Vector3(0.16, 1.35, l * 0.46), Vector3(0.3, 0.18, 0.01), Color(0.1, 0.55, 0.32))  # pennant
 
 static func heli(k: MeshKit, v: Vehicle) -> void:
 	var w: float = v.spec.w
@@ -643,6 +677,18 @@ static func heli(k: MeshKit, v: Vehicle) -> void:
 		blades.cbox(matte, b * Vector3(l * 0.3, 0, 0), Vector3(l * 0.54, 0.025, 0.2), DARK, b)
 	blades.attach(r, false)
 	k.cbox(matte, Vector3(0.12, h * 0.66, l * 0.55), Vector3(0.03, 0.9, 0.09), DARK)
+	for i in 4:
+		var a := PI * 0.25 + i * PI * 0.5
+		k.cbox(matte, Vector3(0.14, h * 0.66 + sin(a) * 0.32, l * 0.55 + cos(a) * 0.32), Vector3(0.025, 0.07, 0.07), AMBER)
+	var white := Color(0.92, 0.92, 0.9)
+	for side in [-1.0, 1.0]:
+		var x: float = side * (hw + 0.012)
+		k.cbox(matte, Vector3(x, h * 0.36, -l * 0.08), Vector3(0.012, h * 0.08, l * 0.3), white)        # cheat line
+		k.cbox(Mats.paint(), Vector3(x, h * 0.58, -l * 0.02), Vector3(0.012, h * 0.2, l * 0.09), GLASS)   # rear window
+		k.cbox(matte, Vector3(x, h * 0.45, -l * 0.09), Vector3(0.02, 0.04, 0.18), CHROME)                   # door handle
+		k.cbox(Mats.vglow(), Vector3(x, h * 0.3, -l * 0.3), Vector3(0.06, 0.08, 0.08), Color(1, 0.1, 0.1) if side < 0 else Color(0.1, 1, 0.3))
+	k.tube(matte, Vector3(0, h * 0.82, l * 0.1), Vector3(0, h * 1.02, l * 0.18), 0.012, DARK, 3)
+	k.cbox(Mats.vglow(), Vector3(0, h * 0.2, -l * 0.42), Vector3(0.22, 0.1, 0.1), HEAD)
 
 static func plane(k: MeshKit, v: Vehicle) -> void:
 	var w: float = v.spec.w
@@ -670,6 +716,15 @@ static func plane(k: MeshKit, v: Vehicle) -> void:
 		k.tube(matte, Vector3(side * 0.9, 0.28, -l * 0.15), Vector3(side * 0.35, y - 0.3, -l * 0.15), 0.05, DARK)
 		v.add_wheel(Vector3(side * 0.9, 0.28, -l * 0.15), 0.28, 0.16, "plain")
 	v.add_wheel(Vector3(0, 0.2, l * 0.42), 0.2, 0.12, "plain")
+	var trim := Color(0.9, 0.9, 0.88) if col.get_luminance() < 0.6 else Color(0.12, 0.2, 0.45)
+	for side in [-1.0, 1.0]:
+		k.cbox(paint, Vector3(side * 0.52, y - 0.05, -l * 0.05), Vector3(0.02, 0.1, l * 0.55), trim)
+		for i in 2:
+			k.cbox(paint, Vector3(side * (0.5 - i * 0.04), y + 0.18, -l * 0.02 + i * 0.55), Vector3(0.02, 0.18, 0.3), GLASS)
+		k.cbox(Mats.vglow(), Vector3(side * w * 0.625, y + 0.24, -l * 0.07), Vector3(0.1, 0.07, 0.14), Color(1, 0.1, 0.1) if side < 0 else Color(0.1, 1, 0.3))
+		k.tube(matte, Vector3(side * 1.7, y - 0.04, -l * 0.06), Vector3(side * 0.45, y - 0.42, -l * 0.08), 0.03, CHROME, 4)  # strut
+	for i in 3:
+		k.tube(matte, Vector3(-0.56, y + 0.05 + i * 0.09, -l * 0.34), Vector3(-0.56, y + 0.05 + i * 0.09, -l * 0.26), 0.02, DARK, 4)  # exhaust stubs
 	k.cbox(paint, Vector3(0, y + 0.6, l * 0.45), Vector3(0.09, 0.95, 0.55), col, Basis(Vector3.RIGHT, -0.3))
 	var r := v.add_rotor(Vector3(0, y, -l * 0.52))
 	var prop := MeshKit.new()

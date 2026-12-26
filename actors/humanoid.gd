@@ -361,6 +361,14 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			elbows = [1.3, 1.3]
 			legs = [Vector3(maxf(0.0, b) * 0.4, 0, -0.08), Vector3(maxf(0.0, -b) * 0.4, 0, 0.08)]
 			knees = [-maxf(0.0, b) * 0.7, -maxf(0.0, -b) * 0.7]
+		"ride":  # astride a motorcycle, hands out to the bars
+			hips.y = 0.6
+			torso.x = -0.5
+			head.x = 0.42
+			legs = [Vector3(1.15, 0, -0.14), Vector3(1.15, 0, 0.14)]
+			knees = [-1.35, -1.35]
+			arms = [Vector3(1.25, 0.05, -0.12), Vector3(1.25, -0.05, 0.12)]
+			elbows = [0.25, 0.25]
 		"drive":
 			hips.y = 0.56
 			legs = [Vector3(1.52, 0, -0.04), Vector3(1.52, 0, 0.04)]

@@ -39,6 +39,7 @@ var _discover_t := 0.0
 var _context: Array = []  # [prompt, Callable]
 
 func _ready() -> void:
+	Mats.prewarm()
 	streamer = Streamer.new()
 	add_child(streamer)
 	sky = SkyCycle.new()

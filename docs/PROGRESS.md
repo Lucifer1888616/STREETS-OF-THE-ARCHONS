@@ -1,4 +1,15 @@
-# Progress (version 0.9)
+# Progress (version 0.10)
+
+## New in 0.10: looks
+- Distant mountains and city skylines on the horizon.
+- 256 x 256 wall textures in three variants each: sash windows with curtains, blinds, air
+  conditioners and bars; brick, render and concrete weathering; richer shopfronts.
+- Finer pavements and lawns, raised kerbs, lane arrows, parking bays, bare patches.
+- Weapon silhouette on the HUD; more parts on bikes, boats and aircraft; riders lean in.
+- Settings > World detail: low removes grass and ground clutter.
+- Software rendering draws up to ~430,000 triangles and ~1,400 draw calls in a shop street.
+  Not measured on a GPU. If slow: World detail low, Draw distance near, 3D resolution 75%.
+
 
 ## New in 0.9
 - **Chapter II, "Rise of the Brotherhood":** seven missions with tailing, chasing, painting,

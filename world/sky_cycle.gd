@@ -6,6 +6,7 @@ var env: Environment
 var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var rain: CPUParticles3D
+var backdrop: Backdrop
 const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
 
 # hour, sky top, horizon, sun colour, sun energy, ambient
@@ -68,11 +69,14 @@ func _ready() -> void:
 	rain.mesh = drop
 	rain.emitting = false
 	add_child(rain)
+	backdrop = Backdrop.new()
+	add_child(backdrop)
 	apply()
 
 func tick(delta: float, focus: Vector3) -> void:
 	Game.advance_time(delta * TIME_SCALE)
 	rain.global_position = focus + Vector3(0, 14, 0)
+	backdrop.follow(focus)
 	rain.emitting = Game.weather == "rain"
 	if randf() < delta / 240.0:
 		var roll := randf()
@@ -114,6 +118,7 @@ func apply() -> void:
 	hor = hor.lerp(Color(0.95, 0.72, 0.48), 0.22 * warm)
 	sm.set_shader_parameter("horizon_color", hor)
 	RenderingServer.global_shader_parameter_set("grade_tint", Color(1.045, 1.0, 0.925).lerp(Color(0.92, 0.95, 1.1), dark))
+	backdrop.colours(hor, top, dark, overcast)
 	env.fog_light_color = hor
 	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0
 	env.fog_depth_end = far * MapData.CHUNK * (0.95 - overcast * 0.4)
