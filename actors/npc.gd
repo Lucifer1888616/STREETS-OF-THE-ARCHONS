@@ -52,6 +52,8 @@ func setup(w: Node, look: Dictionary, k: String, f := "") -> void:
 	add_child(fig)
 	fig.dress(look)
 
+var _stuck := 0.0
+
 func name_tag(text: String, col := Color(1.0, 0.85, 0.35)) -> void:
 	label_name = text
 	var l := Label3D.new()
@@ -149,6 +151,11 @@ func _physics_process(delta: float) -> void:
 			if to.length() > 40.0 or (p.in_vehicle() and to.length() > 5.0):
 				global_position = p.global_position + Vector3(1.5, 0.5, 1.5)
 			to.y = 0
+			# wedged behind a pillar or a car: catch up
+			_stuck = _stuck + delta if to.length() > 4.0 and get_real_velocity().length() < 0.6 and not p.in_vehicle() else 0.0
+			if _stuck > 2.0:
+				_stuck = 0.0
+				global_position = p.global_position - p.forward() * 0.9 + Vector3(0, 0.2, 0)
 			if to.length() > 3.0:
 				want = to.normalized() * (6.5 if to.length() > 8.0 else 3.0)
 			visible = not p.in_vehicle()

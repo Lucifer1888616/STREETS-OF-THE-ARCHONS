@@ -1,4 +1,13 @@
-# Progress (version 0.14)
+# Progress (version 0.15)
+
+## New in 0.15: Chapter III polish
+- Cistern guards attack on sight; some are armed. Turning a wheel brings two more.
+- Water visibly rises while you work and drains when all three wheels are turned.
+- Ilvenn's cell has bars and a gate. Followers stuck on scenery catch up with you.
+- Fail underground and you can restart at the Refinery hatch instead of the mission giver.
+- Floor-plan minimap inside the cistern; health bar and a distinct look for Cassius Vane.
+- Difficulty has only been checked by automated play, not by a person.
+
 
 ## New in 0.14: Chapter III, "Blood of the Crimson Serpent"
 - Six missions (m14-m19) with a new character, Ilvenn, and a new antagonist, Cassius Vane.
@@ -6,7 +15,7 @@
 - New mission steps: descend and climb out, escort, turn three wheels against a timer, boss fight.
 - Finishing the chapter gives Redwater to the Brotherhood. Vane's fate is the player's choice.
 - A marker now shows over anyone who is attacking you.
-- The interior is one room; the minimap shows nothing useful inside it.
+- The interior is one room.
 
 
 ## New in 0.13: further into abstraction

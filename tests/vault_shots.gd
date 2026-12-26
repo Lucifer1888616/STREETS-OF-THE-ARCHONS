@@ -48,4 +48,39 @@ func _ready() -> void:
 	p.rotation.y = 0.0
 	await frames(12)
 	await shot("vault_prisoner")
+	friend.queue_free()
+	# the cell, the flooding wheels and Vane
+	p.teleport(Vault.at(Vector3(9, 0.2, -10)))
+	p.cam_yaw = -0.45
+	p.rotation.y = -0.45
+	await frames(20)
+	await shot("vault_cell")
+	Game.mission_active = "m18"
+	Game.mission_step = 3
+	main.missions._enter_step()
+	main.missions.time_left = 30.0
+	p.teleport(Vault.at(Vector3(17, 0.2, -2)))
+	p.cam_yaw = -0.7
+	p.rotation.y = -0.7
+	await frames(25)
+	await shot("vault_flood")
+	main.missions.fail("photograph taken")
+	main.vault.set_water(0.0)
+	await frames(10)
+	main.hud.messages.clear()
+	p.teleport(Vector3(1008, 0.3, 2800))
+	p.cam_yaw = 0.0
+	p.rotation.y = 0.0
+	for i in 20:
+		await frames(10)
+	Game.mission_active = "m19"
+	Game.mission_step = 3
+	main.missions._enter_step()
+	p.cam_yaw = 0.42
+	p.cam_pitch = -0.05
+	await frames(8)
+	get_tree().paused = true
+	main.hud.fade = 0.0
+	main.hud.banner_title = ""
+	await shot("vane")
 	get_tree().quit()

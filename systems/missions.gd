@@ -56,6 +56,8 @@ func start(id: String) -> bool:
 
 func objective() -> String:
 	if Game.mission_active == "":
+		if not retry_info().is_empty():
+			return "Retry from the hatch at the Serpent Refinery, Redwater"
 		var n := next_available()
 		return "" if n.is_empty() else "Next: %s (%s)" % [n.title, MapData.place(n.start).name]
 	var text: String = step.get("text", "")
@@ -118,6 +120,8 @@ func _enter_step() -> void:
 			wave = 0
 			_next_wave()
 		"enter":
+			world.vault.set_gate(false)
+			world.vault.set_water(0.0)
 			world.enter_vault()
 			_advance.call_deferred()
 		"exit":
@@ -127,14 +131,12 @@ func _enter_step() -> void:
 			valves_done.clear()
 			marker = Vault.at(Vault.VALVES[0])
 		"escort":
+			world.vault.set_gate(true)
 			marker = pos_of(step)
 			if escortee == null or not is_instance_valid(escortee):
 				escortee = world.population.spawn_npc(Vault.at(Vault.CELL), "gang", "brotherhood")
 				escortee.fig.dress(step.look)
-				for c in escortee.get_children():
-					if c is Label3D:
-						c.free()
-				escortee.name_tag(step.who, Color(0.4, 0.95, 1.0))
+				_rename(escortee, step.who, Color(0.4, 0.95, 1.0))
 			escortee.kind = "ally"
 			escortee.mission_tag = "escort"
 			escortee.health = 140.0
@@ -151,7 +153,8 @@ func _enter_step() -> void:
 			boss.damage = 7.0
 			boss.armed = true
 			boss.weapon = "smg"
-			boss.name_tag(step.name, Color(1.0, 0.4, 0.35))
+			boss.fig.dress(step.look)
+			_rename(boss, step.name, Color(1.0, 0.4, 0.35))
 			boss.engage(world.player)
 			_foes.append(boss)
 			marker = boss.global_position
@@ -179,12 +182,23 @@ func _enter_step() -> void:
 			else:
 				marker = world.player.global_position + Vector3(3, 0, 0)
 			var crate := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.9, 0.7, 0.9)
-			box.material = Mats.flat(Color(0.7, 0.5, 0.2), 0.3)
-			crate.mesh = box
+			if step.has("vault"):  # a turning crystal
+				var gem := SphereMesh.new()
+				gem.radius = 0.45
+				gem.height = 1.3
+				gem.radial_segments = 4
+				gem.rings = 1
+				gem.material = Mats.flat(Color(0.3, 0.95, 1.0), 0.9)
+				crate.mesh = gem
+			else:
+				var box := BoxMesh.new()
+				box.size = Vector3(0.9, 0.7, 0.9)
+				box.material = Mats.flat(Color(0.7, 0.5, 0.2), 0.3)
+				crate.mesh = box
 			world.add_child(crate)
-			crate.global_position = marker + Vector3(0, 0.3, 0)
+			crate.global_position = marker + Vector3(0, 0.9 if step.has("vault") else 0.3, 0)
+			if step.has("vault"):
+				crate.create_tween().set_loops().tween_property(crate, "rotation:y", TAU, 3.0).from(0.0)
 			_items.append(crate)
 		"defeat":
 			marker = pos_of(step)
@@ -199,7 +213,8 @@ func _spawn_foes() -> void:
 		var n: NPC = world.population.spawn_npc(pos_of(step) + Vector3(i * 2.5 - 1.0, 0, 2.0), "gang", step.faction)
 		n.mission_tag = "mission"
 		n.state = "idle"
-		n.armed = false
+		n.armed = step.has("vault") and i % 2 == 0
+		n.weapon = "pistol"
 		_foes.append(n)
 
 func _chosen(i: int) -> void:
@@ -221,6 +236,7 @@ func _complete(m: Dictionary) -> void:
 	if m.id == "m19":
 		Game.set_turf("redwater", "brotherhood")
 	Game.missions_done.append(m.id)
+	Game.flags.erase("retry")
 	Game.mission_active = ""
 	step = {}
 	Game.money += int(m.reward)
@@ -240,11 +256,13 @@ func _complete(m: Dictionary) -> void:
 func fail(reason: String) -> void:
 	if Game.mission_active == "":
 		return
+	_remember_checkpoint()
 	_clear_step()
 	_release_quarry()
 	_dismiss_escort()
+	world.vault.set_water(0.0)
 	if Vault.contains(world.player.global_position):
-		world.leave_vault(Vector3(1008, 0.3, 2766))
+		world.leave_vault(Vault.HATCH + Vector3(0, 0, 4))
 	for n in disciples:
 		if is_instance_valid(n) and n.kind != "ally":
 			n.queue_free()
@@ -316,7 +334,8 @@ func tick(delta: float) -> void:
 			for f in _foes:
 				if is_instance_valid(f) and f.alive():
 					standing += 1
-					if f.state == "idle" and f.global_position.distance_to(pos) < 4.0 and p.lock == f:
+					var alerted: bool = step.has("vault") and f.global_position.distance_to(pos) < 17.0
+					if f.state == "idle" and (alerted or (f.global_position.distance_to(pos) < 4.0 and p.lock == f)):
 						f.engage(p)
 			if standing == 0:
 				_advance()
@@ -430,6 +449,7 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 			if time_left <= 0.0:
 				fail("the cistern flooded")
 				return
+			world.vault.set_water(1.0 - time_left / float(step.seconds))
 			for i in 3:
 				if not valves_done.has(i):
 					marker = Vault.at(Vault.VALVES[i])
@@ -470,9 +490,52 @@ func turn_valve(i: int) -> void:
 	world.vault.turn(i)
 	Audio.sfx("chime")
 	if valves_done.size() >= 3:
+		world.vault.drain()
 		_advance()
+	else:
+		_reinforce()
 
 func _dismiss_escort() -> void:
 	if escortee != null and is_instance_valid(escortee):
 		escortee.queue_free()
 	escortee = null
+
+## Two more guards come down the ladder end while the wheels turn.
+func _reinforce() -> void:
+	for x in [-4.0, 4.0]:
+		var n: NPC = world.population.spawn_npc(Vault.at(Vector3(x * (1 + valves_done.size()), 0.3, 18.0)), "gang", "serpents")
+		n.mission_tag = "mission"
+		n.health = 40.0
+		n.armed = x > 0.0
+		n.weapon = "pistol"
+		n.engage(world.player)
+		_foes.append(n)
+
+func _rename(n: NPC, text: String, col: Color) -> void:
+	for c in n.get_children():
+		if c is Label3D:
+			c.free()
+	n.name_tag(text, col)
+
+## Failing below ground should not mean another trip to the mission giver.
+func _remember_checkpoint() -> void:
+	var m := mission(Game.mission_active)
+	for i in mini(Game.mission_step, m.steps.size() - 1) + 1:
+		if m.steps[i].type == "enter":
+			Game.flags["retry"] = {"id": m.id, "step": i}
+
+func retry_info() -> Dictionary:
+	var r: Dictionary = Game.flags.get("retry", {})
+	if r.is_empty() or Game.mission_active != "" or Game.missions_done.has(r.id):
+		return {}
+	return r
+
+func retry() -> bool:
+	var r := retry_info()
+	if r.is_empty():
+		return false
+	Game.mission_active = r.id
+	Game.mission_step = int(r.step)
+	Game.say("Mission: %s (from the hatch)" % mission(r.id).title)
+	_enter_step()
+	return true

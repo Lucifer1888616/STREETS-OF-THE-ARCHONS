@@ -192,7 +192,7 @@ func load_slot(slot: int) -> void:
 	var active := Game.mission_active
 	Game.mission_active = ""
 	# a save made underground restarts the mission, so come back up first
-	_place_player(Vector3(1008, 0.3, 2766) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
+	_place_player(Vault.HATCH + Vector3(0, 0, 4) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
 	if active != "":
 		missions.start(active)
 	_refresh_scrolls()
@@ -756,6 +756,8 @@ func _near(place: String, r := 4.5) -> bool:
 func _find_context() -> Array:
 	var pos := player.global_position
 	var flat := Vector2(pos.x, pos.z)
+	if not missions.retry_info().is_empty() and pos.distance_to(Vault.HATCH) < 7.0 and player.vehicle == null:
+		return ["Go back down and try again", func(): missions.retry()]
 	var valve := missions.valve_near(pos)
 	if valve >= 0:
 		return ["Turn the wheel", func(): missions.turn_valve(valve)]
@@ -1221,7 +1223,8 @@ func _update_marker() -> void:
 		var n := missions.next_available()
 		if not n.is_empty():
 			m = givers[n.giver].global_position
-	marker_node.visible = m != null and not cutscene.active
+	# in a boss fight the health bar is enough; the beacon would only hide the boss
+	marker_node.visible = m != null and not cutscene.active and missions.step.get("type") != "boss"
 	if m != null:
 		marker_node.global_position = m + Vector3(0, 1.2, 0)
 		marker_node.rotation.y += 0.02

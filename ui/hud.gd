@@ -187,6 +187,13 @@ func _draw_overlay() -> void:
 				var mark := PackedVector2Array([at + Vector2(-9, -12), at + Vector2(9, -12), at])
 				overlay.draw_colored_polygon(mark, Color(1.0, 0.95, 0.9))
 				overlay.draw_polyline(PackedVector2Array([mark[0], mark[1], mark[2], mark[0]]), Color(0.9, 0.1, 0.1), 3.0)
+	var ms: Missions = world.missions
+	if ms.step.get("type") == "boss" and ms.boss != null and is_instance_valid(ms.boss) and ms.boss.alive():
+		var w := minf(520.0, overlay.size.x * 0.4)
+		var at := Vector2((overlay.size.x - w) * 0.5, 54.0)
+		overlay.draw_rect(Rect2(at - Vector2(3, 3), Vector2(w + 6, 20)), Color(0.06, 0.04, 0.12))
+		overlay.draw_rect(Rect2(at, Vector2(w * clampf(ms.boss.health / ms.boss.full, 0.0, 1.0), 14)), Color(0.86, 0.23, 0.16))
+		overlay.draw_string(ThemeDB.fallback_font, at + Vector2(0, -8), ms.step.name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.93, 0.9, 0.8))
 	if p.lock != null and is_instance_valid(p.lock):
 		var wp: Vector3 = p.lock.global_position + Vector3(0, 2.2, 0)
 		if not p.cam.is_position_behind(wp):
