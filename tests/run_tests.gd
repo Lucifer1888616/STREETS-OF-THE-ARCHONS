@@ -73,6 +73,7 @@ func _ready() -> void:
 	await test_signature()
 	await test_chapter_two()
 	await test_scenes()
+	await test_looks()
 	print("\n%d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -1406,3 +1407,32 @@ func test_scenes() -> void:
 	check(flock.flying and flock.birds[0].node.position.y > 0.8, "and take off when you come close")
 	main.street.reset()
 
+
+func _meshes(n: Node) -> int:
+	var total := 0
+	if n is MeshInstance3D and n.mesh != null:
+		for i in n.mesh.get_surface_count():
+			total += n.mesh.surface_get_array_len(i)
+	for c in n.get_children():
+		total += _meshes(c)
+	return total
+
+func test_looks() -> void:
+	print("looks")
+	await quiet()
+	var was := Settings.detail
+	Settings.detail = true
+	main.streamer.refresh()
+	main._place_player(Vector3(-1056, 0.3, 3050))
+	await frames(20)
+	var high := _meshes(main.streamer)
+	Settings.detail = false
+	main.streamer.refresh()
+	main.streamer.load_all_now(main.player.global_position)
+	await frames(20)
+	var low := _meshes(main.streamer)
+	check(low > 0 and low < high * 0.9, "low world detail draws less (%d against %d vertices)" % [low, high])
+	Settings.detail = was
+	main.streamer.refresh()
+	check(Backdrop.skyline(Vector2(0, -3000), Vector2(0, 3100)).z > 0.0, "a far city shows on the horizon")
+	check(Backdrop.skyline(Vector2(0, 3000), Vector2(0, 3100)).z == 0.0, "none while you are inside it")
