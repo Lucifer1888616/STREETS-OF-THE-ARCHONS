@@ -17,6 +17,7 @@ var phone: Phone
 var minigames: Minigames
 var cutscene: Cutscene
 var street: StreetLife
+var vault: Vault
 var hand: Array = []   # blackjack: your cards
 var dealer: Array = []
 var hud: Hud
@@ -47,6 +48,8 @@ func _ready() -> void:
 	landmarks = Landmarks.new()
 	add_child(landmarks)
 	landmarks.build()
+	vault = Vault.new()
+	add_child(vault)
 	population = Population.new()
 	population.world = self
 	add_child(population)
@@ -188,7 +191,8 @@ func load_slot(slot: int) -> void:
 	player.wear(Game.outfit)
 	var active := Game.mission_active
 	Game.mission_active = ""
-	_place_player(Game.player_pos + Vector3(0, 0.3, 0))
+	# a save made underground restarts the mission, so come back up first
+	_place_player(Vector3(1008, 0.3, 2766) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
 	if active != "":
 		missions.start(active)
 	_refresh_scrolls()
@@ -733,6 +737,18 @@ func puff(at: Vector3) -> void:
 
 # ------------------------------------------------------------------ interaction
 
+## Down the hatch: fade, then stand at the foot of the ladder.
+func enter_vault() -> void:
+	if player.vehicle != null:
+		exit_vehicle()
+	player.cam_yaw = 0.0
+	_place_player(Vault.at(Vault.ENTRY))
+	hud.fade_in()
+
+func leave_vault(to: Vector3) -> void:
+	_place_player(to)
+	hud.fade_in()
+
 func _near(place: String, r := 4.5) -> bool:
 	var p: Vector2 = MapData.place(place).pos
 	return Vector2(player.global_position.x, player.global_position.z).distance_to(p) < r
@@ -740,6 +756,9 @@ func _near(place: String, r := 4.5) -> bool:
 func _find_context() -> Array:
 	var pos := player.global_position
 	var flat := Vector2(pos.x, pos.z)
+	var valve := missions.valve_near(pos)
+	if valve >= 0:
+		return ["Turn the wheel", func(): missions.turn_valve(valve)]
 	if activities.kind == "fishing":
 		return ["Strike", activities.strike]
 	if player.entering != null or player.falling or minigames.kind != "":
@@ -799,7 +818,7 @@ func _find_context() -> Array:
 		return ["Ferryman Cab Co.", taxi_menu]
 	if _near("vaelith", 12.0):
 		return ["Speak into the crystal", vaelith_menu]
-	if pos.z > MapData.COAST_Z - 10 or flat.distance_to(MapData.LAKE_C) < MapData.LAKE_R + 30:
+	if not Vault.contains(pos) and (pos.z > MapData.COAST_Z - 10 or flat.distance_to(MapData.LAKE_C) < MapData.LAKE_R + 30):
 		if not player.swimming:
 			return ["Fish", func(): activities.start_fishing()]
 	var n: NPC = nearest_target(pos, player.forward(), 2.6, true)

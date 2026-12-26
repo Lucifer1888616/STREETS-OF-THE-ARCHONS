@@ -16,6 +16,9 @@ var _progress := 0.0
 var _near := 0.0
 var _far := 0.0
 var _base := 0
+var escortee: NPC
+var boss: NPC
+var valves_done: Array = []
 
 func mission(id: String) -> Dictionary:
 	for m in Game.missions:
@@ -31,6 +34,8 @@ func next_available() -> Dictionary:
 
 func pos_of(s: Dictionary) -> Vector3:
 	var p := Vector2.ZERO
+	if s.has("vault"):
+		return Vault.at(Vector3(s.vault[0], s.vault[1], s.vault[2]))
 	if s.has("at"):
 		p = MapData.place(s.at).pos
 	elif s.has("pos"):
@@ -58,6 +63,7 @@ func objective() -> String:
 		"paint": text += "  %d/%d" % [mini(step_count(), int(step.count)), int(step.count)]
 		"tail": text += "  %d%%" % int(_progress / float(step.seconds) * 100.0)
 		"survive": text += "  wave %d/%d" % [wave, int(step.waves)]
+		"activate": text += "  %d/3  %ds" % [valves_done.size(), int(ceilf(time_left))]
 	if step.has("timer"):
 		text += "  %ds" % int(ceilf(time_left))
 	return text
@@ -85,7 +91,7 @@ func _enter_step() -> void:
 		_complete(m)
 		return
 	step = m.steps[Game.mission_step]
-	time_left = float(step.get("timer", 0.0))
+	time_left = float(step.get("timer", step.get("seconds", 0.0) if step.type == "activate" else 0.0))
 	_progress = 0.0
 	_near = 0.0
 	_far = 0.0
@@ -111,6 +117,44 @@ func _enter_step() -> void:
 			marker = pos_of(step)
 			wave = 0
 			_next_wave()
+		"enter":
+			world.enter_vault()
+			_advance.call_deferred()
+		"exit":
+			world.leave_vault(pos_of(step))
+			_advance.call_deferred()
+		"activate":
+			valves_done.clear()
+			marker = Vault.at(Vault.VALVES[0])
+		"escort":
+			marker = pos_of(step)
+			if escortee == null or not is_instance_valid(escortee):
+				escortee = world.population.spawn_npc(Vault.at(Vault.CELL), "gang", "brotherhood")
+				escortee.fig.dress(step.look)
+				for c in escortee.get_children():
+					if c is Label3D:
+						c.free()
+				escortee.name_tag(step.who, Color(0.4, 0.95, 1.0))
+			escortee.kind = "ally"
+			escortee.mission_tag = "escort"
+			escortee.health = 140.0
+			escortee.state = "follow"
+		"boss":
+			var at: Vector3 = world.player.global_position + world.player.forward() * 9.0
+			if quarry != null and is_instance_valid(quarry):
+				at = quarry.global_position + quarry.global_transform.basis.x * -3.0
+			at.y = maxf(MapData.height(at.x, at.z), 0.0) + 0.4
+			boss = world.population.spawn_npc(at, "gang", step.faction)
+			boss.mission_tag = "mission"
+			boss.health = float(step.health)
+			boss.full = boss.health
+			boss.damage = 7.0
+			boss.armed = true
+			boss.weapon = "smg"
+			boss.name_tag(step.name, Color(1.0, 0.4, 0.35))
+			boss.engage(world.player)
+			_foes.append(boss)
+			marker = boss.global_position
 		"talk":
 			_busy = true
 			Game.dialogue_requested.emit(step.lines, _advance)
@@ -173,6 +217,9 @@ func _advance() -> void:
 
 func _complete(m: Dictionary) -> void:
 	_release_quarry()
+	_dismiss_escort()
+	if m.id == "m19":
+		Game.set_turf("redwater", "brotherhood")
 	Game.missions_done.append(m.id)
 	Game.mission_active = ""
 	step = {}
@@ -182,15 +229,22 @@ func _complete(m: Dictionary) -> void:
 	Game.say("MISSION COMPLETE: %s  +$%d" % [m.title, int(m.reward)])
 	world.hud.banner("MISSION PASSED", "%s    +$%d    RESPECT +" % [m.title, int(m.reward)], Color(0.98, 0.8, 0.3))
 	Game.story_event.emit(m.id)
-	if next_available().is_empty():
-		Game.say("Chapter II complete. The later chapters are not built yet; the city stays open.")
-		world.hud.banner("CHAPTER II COMPLETE", "Rise of the Brotherhood", Color(0.5, 1.0, 0.65), 6.0)
+	var following := next_available()
+	if following.is_empty() or int(following.chapter) != int(m.chapter):
+		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent"}
+		var numeral: String = ["", "I", "II", "III"][int(m.chapter)]
+		world.hud.banner("CHAPTER %s COMPLETE" % numeral, names[int(m.chapter)], Color(0.5, 1.0, 0.65), 6.0)
+		if following.is_empty():
+			Game.say("The later chapters are not built yet; the city stays open.")
 
 func fail(reason: String) -> void:
 	if Game.mission_active == "":
 		return
 	_clear_step()
 	_release_quarry()
+	_dismiss_escort()
+	if Vault.contains(world.player.global_position):
+		world.leave_vault(Vector3(1008, 0.3, 2766))
 	for n in disciples:
 		if is_instance_valid(n) and n.kind != "ally":
 			n.queue_free()
@@ -366,6 +420,25 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 				_advance()
 			elif Vector2(pos.x - marker.x, pos.z - marker.z).length() > 260.0:
 				fail("the courier got away")
+		"escort":
+			if escortee == null or not is_instance_valid(escortee) or not escortee.alive():
+				fail("%s fell" % step.who)
+			elif escortee.global_position.distance_to(marker) < float(step.radius) and pos.distance_to(marker) < float(step.radius):
+				_advance()
+		"activate":
+			time_left -= delta
+			if time_left <= 0.0:
+				fail("the cistern flooded")
+				return
+			for i in 3:
+				if not valves_done.has(i):
+					marker = Vault.at(Vault.VALVES[i])
+					break
+		"boss":
+			if boss == null or not is_instance_valid(boss) or not boss.alive():
+				_advance()
+			else:
+				marker = boss.global_position
 		"survive":
 			var standing := 0
 			for f in _foes:
@@ -380,3 +453,26 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 					_advance()
 				else:
 					_next_wave()
+
+## Index of an unturned wheel within reach, or -1.
+func valve_near(p: Vector3) -> int:
+	if step.get("type") != "activate":
+		return -1
+	for i in 3:
+		if not valves_done.has(i) and p.distance_to(Vault.at(Vault.VALVES[i])) < 2.6:
+			return i
+	return -1
+
+func turn_valve(i: int) -> void:
+	if valves_done.has(i):
+		return
+	valves_done.append(i)
+	world.vault.turn(i)
+	Audio.sfx("chime")
+	if valves_done.size() >= 3:
+		_advance()
+
+func _dismiss_escort() -> void:
+	if escortee != null and is_instance_valid(escortee):
+		escortee.queue_free()
+	escortee = null

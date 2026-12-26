@@ -179,6 +179,14 @@ func _draw_overlay() -> void:
 		_text(Vector2(s.x * 0.2, s.y - 150), subtitle, fs.call(17), Color(0.75, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER, s.x * 0.6)
 	if prompt != "" and dialogue.is_empty():
 		_text(Vector2(0, s.y * 0.68), prompt, fs.call(20), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	for n in world.population.peds:
+		if is_instance_valid(n) and n.alive() and n.state == "fight" and n.target == p and n != p.lock:
+			var head: Vector3 = n.global_position + Vector3(0, 2.45, 0)
+			if head.distance_to(p.global_position) < 45.0 and not p.cam.is_position_behind(head):
+				var at := p.cam.unproject_position(head)
+				var mark := PackedVector2Array([at + Vector2(-9, -12), at + Vector2(9, -12), at])
+				overlay.draw_colored_polygon(mark, Color(1.0, 0.95, 0.9))
+				overlay.draw_polyline(PackedVector2Array([mark[0], mark[1], mark[2], mark[0]]), Color(0.9, 0.1, 0.1), 3.0)
 	if p.lock != null and is_instance_valid(p.lock):
 		var wp: Vector3 = p.lock.global_position + Vector3(0, 2.2, 0)
 		if not p.cam.is_position_behind(wp):

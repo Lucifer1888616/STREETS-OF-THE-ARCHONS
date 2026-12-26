@@ -35,3 +35,8 @@ Phone calls (data/calls.json), rival sigils and the casino.
 All 26 landmarks, their names and discovery notes (world/wonders.gd, world/mapdata.gd).
 Gang leaders Cassius Vane, Madame Ysolde Marant and Juno Okafor; all place names inside the cities
 beyond those in the brief; radio stations; manuscripts; Chapter I dialogue.
+
+## Chapter III (game-original events)
+Cassius Vane, Ilvenn, the water ledger and the Redwater cistern are inventions of this game.
+Ilvenn is written as a follower of the Way of the Open Current (volume 2), and one line of theirs
+quotes Nhar'Zetha's principle on reverence and domination. Please review these for canon.

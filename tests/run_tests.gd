@@ -73,6 +73,7 @@ func _ready() -> void:
 	await test_signature()
 	await test_chapter_two()
 	await test_scenes()
+	await test_chapter_three()
 	await test_looks()
 	test_bodies()
 	print("\n%d passed, %d failed" % [passes, fails])
@@ -1363,7 +1364,7 @@ func test_chapter_two() -> void:
 		await frames(10)
 	check(seen == 3, "three waves attack the Temple")
 	await _finish_talk("m13")
-	check(Game.missions_done.size() == Game.missions.size() and main.hud.banner_title == "CHAPTER II COMPLETE", "Chapter II finished (%d missions in all)" % Game.missions_done.size())
+	check(Game.missions_done.size() == 13 and main.hud.banner_title == "CHAPTER II COMPLETE", "Chapter II finished (%d missions done)" % Game.missions_done.size())
 	await quiet()
 
 func test_scenes() -> void:
@@ -1463,3 +1464,136 @@ func test_bodies() -> void:
 			bad.append(str(look.get("style")) + " " + str(box.size))
 		f.free()
 	check(bad.is_empty(), "%d figures are sound %s" % [looks.size(), str(bad.slice(0, 3))])
+
+func _clear_guards() -> void:
+	for f in main.missions._foes:
+		if is_instance_valid(f) and f.alive():
+			f.hurt(9999.0, main.player)
+	Game.health = Game.max_health()
+	await frames(10)
+
+func test_chapter_three() -> void:
+	print("chapter III")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	for m in Game.missions:
+		if int(m.chapter) < 3:
+			Game.missions_done.append(m.id)
+	Game.money = 1000
+	var hatch := Vector3(1008, 0.3, 2762)
+	check(ms.next_available().id == "m14", "chapter III follows chapter II")
+	# m14
+	await _start("m14")
+	await _goto(ms.marker)
+	await frames(10)
+	await _clear_guards()
+	await _finish_talk("m14")
+	# m15
+	await _start("m15")
+	var q: Vehicle = ms.quarry
+	for i in 4000:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "tail" or not is_instance_valid(q):
+			break
+		p.global_position = q.global_position - Vector3(q.ai_dir.x, 0, q.ai_dir.y) * 25.0 + Vector3(0, 0.3, 0)
+		p.velocity = Vector3.ZERO
+		Game.health = Game.max_health()
+	await _finish_talk("m15")
+	await quiet()
+	# m16: the first descent, on real physics inside the vault
+	await _start("m16")
+	await _goto(hatch)
+	await frames(20)
+	check(Vault.contains(p.global_position) and p.is_on_floor(), "the hatch leads to a solid floor below")
+	var start := p.global_position
+	p.cam_yaw = 0.0
+	await hold("move_forward", 1.5)
+	check(flat(start, p.global_position) > 4.0 and Vault.contains(p.global_position), "you can walk about in it")
+	var up := PhysicsRayQueryParameters3D.create(Vault.at(Vector3(0, 2, 20)), Vault.at(Vector3(0, 14, 20)), 1)
+	check(not p.get_world_3d().direct_space_state.intersect_ray(up).is_empty(), "it has a ceiling")
+	check(MapData.region_name(p.global_position.x, p.global_position.z) == "Martian Cistern" and (main._find_context().is_empty() or main._find_context()[0] != "Fish"), "and is not mistaken for the sea")
+	p.global_position = Vault.at(Vector3(-28, 0.3, 20))
+	p.cam_yaw = PI * 0.5
+	await hold("move_forward", 2.0)
+	check(p.global_position.x > Vault.ORIGIN.x - Vault.HALF, "and the walls hold")
+	check(ms.step.type == "defeat", "guards are waiting")
+	await _clear_guards()
+	await _goto(ms.marker)
+	await frames(10)
+	if ms.step.type == "collect":
+		await _goto(ms.marker)
+	check(ms.step.get("type") == "goto", "ledger taken")
+	await _goto(ms.marker)
+	await frames(10)
+	check(not Vault.contains(p.global_position), "the ladder brings you back up")
+	await _finish_talk("m16")
+	await quiet()
+	# m17: escort, first losing them
+	await _start("m17")
+	await _goto(hatch)
+	await frames(10)
+	await _clear_guards()
+	await _goto(ms.marker)
+	await frames(10)
+	await skip_dialogue()
+	await frames(5)
+	check(ms.step.type == "escort" and ms.escortee != null and ms.escortee.kind == "ally", "the prisoner follows")
+	ms.escortee.hurt(9999.0, null)
+	await frames(10)
+	check(Game.mission_active == "" and not Vault.contains(p.global_position), "losing them fails the job and returns you above ground")
+	await quiet()
+	await _start("m17")
+	await _goto(hatch)
+	await frames(10)
+	await _clear_guards()
+	await _goto(ms.marker)
+	await frames(10)
+	await skip_dialogue()
+	await frames(5)
+	var from := ms.escortee.global_position
+	p.global_position = Vault.at(Vector3(0, 0.3, 24))
+	for i in 900:
+		await get_tree().physics_frame
+		Game.health = Game.max_health()
+		if ms.step.get("type") != "escort":
+			break
+	check(ms.step.get("type") != "escort" and from.distance_to(Vault.at(Vector3(0, 0.3, 24))) > 20.0, "Ilvenn walks to the ladder with you")
+	await _finish_talk("m17")
+	await quiet()
+	# m18: the wheels
+	await _start("m18")
+	await _goto(hatch)
+	await frames(10)
+	check(ms.step.type == "activate" and ms.time_left > 60.0, "three wheels against the clock")
+	for i in 3:
+		p.global_position = Vault.at(Vault.VALVES[i] + Vector3(0, 0, 1.6))
+		p.velocity = Vector3.ZERO
+		await frames(5)
+		main.interact()
+		await frames(5)
+	check(ms.step.type == "goto", "all three turned")
+	await _goto(ms.marker)
+	await _finish_talk("m18")
+	await quiet()
+	# m19: chase, boss, choice
+	main._place_player(Vector3(576, 0.3, 2760))
+	await _start("m19")
+	main.damage(ms.quarry, 130.0, p)
+	await frames(10)
+	check(ms.step.type == "boss" and ms.boss != null and ms.boss.health > 400.0, "Vane climbs out fighting")
+	await _clear_guards()
+	await frames(5)
+	await skip_dialogue()
+	await frames(5)
+	check(main.menus.current == "choice", "his fate is yours to choose")
+	main.menus.close()
+	ms._chosen(0)
+	await frames(3)
+	await skip_dialogue()
+	await frames(3)
+	await _finish_talk("m19")
+	check(Game.missions_done.size() == 19 and main.hud.banner_title == "CHAPTER III COMPLETE", "Chapter III finished")
+	check(Game.territories.redwater.owner == "brotherhood", "and Redwater changes hands")
+	await quiet()

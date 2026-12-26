@@ -1,4 +1,13 @@
-# Progress (version 0.13)
+# Progress (version 0.14)
+
+## New in 0.14: Chapter III, "Blood of the Crimson Serpent"
+- Six missions (m14-m19) with a new character, Ilvenn, and a new antagonist, Cassius Vane.
+- The first interior: the Martian cistern under the Serpent Refinery in Redwater.
+- New mission steps: descend and climb out, escort, turn three wheels against a timer, boss fight.
+- Finishing the chapter gives Redwater to the Brotherhood. Vane's fate is the player's choice.
+- A marker now shows over anyone who is attacking you.
+- The interior is one room; the minimap shows nothing useful inside it.
+
 
 ## New in 0.13: further into abstraction
 - Floating heads with a shape per gang and one eye; limbs that do not touch.
@@ -144,7 +153,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapters III-VIII (about 57 of the roughly 70 missions) and the multiple endings.
+- Chapters IV-VIII (about 51 of the roughly 70 missions) and the multiple endings.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.

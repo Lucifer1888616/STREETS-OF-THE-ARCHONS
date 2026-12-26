@@ -85,7 +85,7 @@ func tick(delta: float, focus: Vector3) -> void:
 	floaters.follow(focus, delta)
 	var want := turf_colour(focus)
 	turf = turf.lerp(want, minf(1.0, delta * 0.8))
-	rain.emitting = Game.weather == "rain"
+	rain.emitting = Game.weather == "rain" and not Vault.contains(focus)
 	if randf() < delta / 240.0:
 		var roll := randf()
 		Game.weather = "clear" if roll < 0.6 else ("haze" if roll < 0.8 else "rain")
