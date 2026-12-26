@@ -75,8 +75,8 @@ func fold(x: float, y: float, dx: float, dy: float, n: int, r: Rect2i) -> void:
 	for i in n:
 		var p := Vector2i(int(x), int(y))
 		if r.has_point(p):
-			shade(p.x, p.y, 0.8)
-			shade(p.x, p.y + 1, 1.12)
+			shade(p.x, p.y, 0.87)
+			shade(p.x, p.y + 1, 1.07)
 		x += dx + rng.randf_range(-0.4, 0.4)
 		y += dy + rng.randf_range(-0.3, 0.3)
 
@@ -137,6 +137,10 @@ static func _render(look: Dictionary) -> Image:
 	var female: bool = look.get("female", false)
 	p._face(skin, hair, style, female, look.get("beard", false))
 	p._torso(skin, top, accent, cut, female)
+	if look.get("chain", look.get("style", "cap") in ["bandana", "cap"] and not female):
+		for i in 33:
+			var f := (i - 16) / 16.0
+			p.oval(TORSO.position.x + 64 + f * 17.0, 4.0 + (1.0 - f * f) * 24.0, 1.3, 1.3, Color(0.95, 0.76, 0.25))
 	p._legs(skin, pants, look.get("shorts", false))
 	p._arms(skin, top, cut, look.get("tattoo", false))
 	p._shoe(shoes, accent)
@@ -241,10 +245,10 @@ func _torso(skin: Color, top: Color, accent: Color, cut: String, female: bool) -
 					px(cx + i, y, skin.darkened(0.04 if y < 38 else 0.1))
 				px(cx - w - 1, y, top.darkened(0.3))
 				px(cx + w + 1, y, top.darkened(0.3))
-			for side in [-1, 1]:  # bare shoulders
+			for side in [-1, 1]:  # bare shoulders, right round to the back
 				for y in range(0, 36):
-					for i in range(30 + y / 6, 56):
-						px(cx + side * i, y, skin.darkened(0.08))
+					for i in range(28 + y / 5, 65):
+						px(cx + side * i, y, skin.darkened(0.05))
 		"jacket", "hoodie":
 			if cut == "jacket":
 				for y in range(0, 128):  # open front over a light undershirt
