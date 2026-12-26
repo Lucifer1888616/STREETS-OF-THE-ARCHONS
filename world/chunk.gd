@@ -119,6 +119,14 @@ func _ground_detail(k: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: S
 		k.cbox(m, o + Vector3(b * 0.5, 0.09, b - rw - 0.12), Vector3(run, 0.12, 0.24), kerb)
 	if Landmarks.occupies(o):
 		return
+	for i in 3:
+		var c := o + Vector3(rng.randf_range(20.0, 76.0), 0.07 + i * 0.003, rng.randf_range(20.0, 76.0))
+		var col: Color = Walls.ACCENTS[rng.randi() % Walls.ACCENTS.size()]
+		if i < 2:
+			var r := rng.randf_range(3.0, 8.0)
+			k.prism(Mats.flat(col), c - Vector3(0, 0.004, 0), r, r, 0.004, 24)
+		else:
+			k.cbox(m, c, Vector3(rng.randf_range(18.0, 34.0), 0.006, 0.9), col, Basis(Vector3.UP, rng.randf() * PI))
 	if lot == "grass":
 		var dirt := Mats.make("dirt")
 		for i in 7:
@@ -150,7 +158,8 @@ func _houses(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String
 			var tex := "%s#%d" % ["stucco" if style != "copper" else "brick", rng.randi() % 3]
 			kit.box(Mats.make(tex, tint, 0.0, 0.8), p, Vector3(w, h, dpt), Mats.make("roof"), Vector2(6, 3.5), detail)
 			if detail:
-				kit.roof(tile, p + Vector3(0, h * 0.5 + 0.02, 0), w, dpt, rng.randf_range(1.6, 2.6))
+				var lift := rng.randf_range(0.5, 1.5)  # the roof does not quite touch
+				kit.roof(Mats.flat(Walls.ACCENTS[rng.randi() % 4]) if rng.randf() < 0.5 else tile, p + Vector3(0, h * 0.5 + lift, 0), w, dpt, rng.randf_range(1.8, 3.4))
 				var front := -1.0 if row == 0 else 1.0
 				_house_details(kit, p, w, h, dpt, front, rng)
 
@@ -349,15 +358,22 @@ func _towers(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator) -> void:
 	for ix in 2:
 		for iz in 2:
 			var w := rng.randf_range(22.0, 30.0)
-			var h := rng.randf_range(6.0, 24.0) * 3.5
-			var p := o + Vector3(29.0 + ix * 38.0, h * 0.5, 29.0 + iz * 38.0)
+			var floors := rng.randi_range(6, 24)
+			var p := o + Vector3(29.0 + ix * 38.0, 0, 29.0 + iz * 38.0)
 			var tex := "%s#%d" % ["glass" if rng.randf() < 0.6 else "concrete", rng.randi() % 3]
-			kit.box(Mats.make(tex, Color.WHITE, 0.0, 0.85), p, Vector3(w, h, w), Mats.make("roof"), Vector2(7, 3.5), detail)
-			if detail:
-				_roofline(kit, p + Vector3(0, h * 0.5, 0), w, w, rng, Color(0.45, 0.47, 0.52))
-				kit.cbox(Mats.vcol(), p + Vector3(0, -h * 0.5 + 4.0, 0), Vector3(w + 0.7, 0.5, w + 0.7), Color(0.7, 0.66, 0.58))
-			if h > 50.0:
-				kit.box(Mats.make(tex, Color(0.9, 0.9, 1.0), 0.0, 0.85), p + Vector3(0, h * 0.5 + 5.0, 0), Vector3(w * 0.55, 10.0, w * 0.55), Mats.make("roof"), Vector2(7, 3.5))
+			var mat := Mats.make(tex, Color.WHITE, 0.0, 0.85)
+			# slabs hover one above another, each turned a little further
+			var slabs := 1 + floors / 7
+			var each := floors * 3.5 / slabs
+			var y := 0.0
+			var twist := rng.randf_range(-0.22, 0.22)
+			for i in slabs:
+				var size := w * (1.0 - i * 0.09)
+				var lean := Vector3.ZERO if i == 0 else Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
+				kit.box(mat, p + lean + Vector3(0, y + each * 0.5, 0), Vector3(size, each, size), Mats.make("roof"), Vector2(7, 3.5), detail and i == 0, twist * i)
+				y += each + 1.6
+			if detail and rng.randf() < 0.45:
+				_sculpture(kit, p + Vector3(0, y + 1.0, 0), rng)
 
 func _industry(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String) -> void:
 	var metal := Mats.make("metal", Color(0.95, 0.7, 0.6) if style in ["industrial", "ash"] else Color.WHITE)
@@ -501,7 +517,7 @@ static func tree(k: MeshKit, p: Vector3, palm: bool, rng: RandomNumberGenerator)
 	if palm:
 		var h := rng.randf_range(6.0, 9.5)
 		var top := p + Vector3(rng.randf_range(-0.8, 0.8), h, rng.randf_range(-0.8, 0.8))
-		k.tube(m, p, top, 0.16, bark, 5)
+		k.tube(m, p, p.lerp(top, 0.82), 0.14, bark, 5)
 		var leaf: Color = [Color(0.06, 0.55, 0.45), Color(0.45, 0.7, 0.25), Color(0.95, 0.62, 0.12)][rng.randi() % 3]
 		for i in 6:
 			var a := TAU * i / 6.0 + rng.randf() * 0.3
@@ -514,10 +530,10 @@ static func tree(k: MeshKit, p: Vector3, palm: bool, rng: RandomNumberGenerator)
 		k.solid(p + Vector3(0, 1.0, 0), Vector3(0.4, 2.0, 0.4))
 	else:
 		var h := rng.randf_range(2.2, 3.2)
-		k.tube(m, p, p + Vector3(0, h + 0.4, 0), 0.2, bark, 5)
+		k.tube(m, p, p + Vector3(0, h - 0.6, 0), 0.16, bark, 5)
 		k.solid(p + Vector3(0, 1.0, 0), Vector3(0.5, 2.0, 0.5))
 		var leaf: Color = [Color(0.06, 0.5, 0.42), Color(0.2, 0.36, 0.62), Color(0.85, 0.35, 0.2), Color(0.55, 0.68, 0.22)][rng.randi() % 4]
-		var c := p + Vector3(0, h + 1.6, 0)
+		var c := p + Vector3(0, h + 2.2, 0)
 		match rng.randi() % 3:
 			0:  # a ball
 				var rings := []

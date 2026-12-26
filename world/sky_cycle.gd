@@ -7,6 +7,8 @@ var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var rain: CPUParticles3D
 var backdrop: Backdrop
+var floaters: Floaters
+var turf := Color(0, 0, 0, 0)   # eases toward the colour of whoever holds this ground
 const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
 
 # hour, sky top, horizon, sun colour, sun energy, ambient
@@ -72,12 +74,17 @@ func _ready() -> void:
 	add_child(rain)
 	backdrop = Backdrop.new()
 	add_child(backdrop)
+	floaters = Floaters.new()
+	add_child(floaters)
 	apply()
 
 func tick(delta: float, focus: Vector3) -> void:
 	Game.advance_time(delta * TIME_SCALE)
 	rain.global_position = focus + Vector3(0, 14, 0)
 	backdrop.follow(focus)
+	floaters.follow(focus, delta)
+	var want := turf_colour(focus)
+	turf = turf.lerp(want, minf(1.0, delta * 0.8))
 	rain.emitting = Game.weather == "rain"
 	if randf() < delta / 240.0:
 		var roll := randf()
@@ -119,6 +126,13 @@ func apply() -> void:
 	hor = hor.lerp(Color(1.0, 0.72, 0.48), 0.06 * warm)
 	sm.set_shader_parameter("horizon_color", hor)
 	RenderingServer.global_shader_parameter_set("grade_tint", Color(1.0, 1.0, 1.0).lerp(Color(0.97, 0.98, 1.08), dark))
+	# the sky takes the colour of whoever holds the ground
+	# mix toward a clean, bright version of the gang colour so it never turns to mud
+	var banner := Color.from_hsv(turf.h, clampf(turf.s * 1.1, 0.0, 0.85), lerpf(1.0, 0.45, dark))
+	hor = hor.lerp(banner, turf.a * 0.72)
+	top = top.lerp(Color.from_hsv(turf.h, 0.8, lerpf(0.55, 0.22, dark)), turf.a * 0.62)
+	sm.set_shader_parameter("top_color", top)
+	sm.set_shader_parameter("horizon_color", hor)
 	backdrop.colours(hor, top, dark, overcast)
 	env.fog_light_color = hor
 	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0
@@ -134,3 +148,10 @@ static func night_factor() -> float:
 	if h >= 18.5:
 		return (h - 18.5) / 1.5
 	return 0.0
+
+static func turf_colour(at: Vector3) -> Color:
+	var d := MapData.district_at(at.x, at.z)
+	var owner: String = Game.territories.get(d.get("id", ""), {}).get("owner", "")
+	if owner == "" or not Game.factions.has(owner):
+		return Color(0, 0, 0, 0)
+	return Color(Game.factions[owner].color)

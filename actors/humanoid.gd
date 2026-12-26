@@ -150,35 +150,59 @@ static func _sculpt(look: Dictionary) -> ArrayMesh:
 		for i in 9:
 			var f := (i - 4) / 4.0
 			s.ball(P.call(f * 0.11, 1.38 + f * f * 0.11, -0.13 * build + absf(f) * 0.025), Vector3(0.018, 0.018, 0.012), Color(0.96, 0.72, 0.12), 1, 4)
-	# neck and head
-	s.solid([[P.call(0, 1.5), 0.035, 0.035], [P.call(0, 1.62), 0.03, 0.03]], 5, skin, 1)
-	s.ball(P.call(0, 1.72), Vector3(0.115, 0.14, 0.11), skin, 2, 7)
-	for sx in [-0.045, 0.045]:
-		s.ball(P.call(sx, 1.735, -0.11), Vector3(0.022, 0.014, 0.008), ink, 2, 4)
-	s.solid([[P.call(0, 1.665, -0.112), 0.024, 0.012], [P.call(0, 1.73, -0.11), 0.005, 0.005]], 3, skin.darkened(0.2), 2, -PI * 0.5)
+	# the head floats free: its shape says who you belong to
+	var shape: String = look.get("head", ["orb", "cube", "drum", "disc"][absi(hash(str(look.get("top", "")) + str(look.get("pants", "")))) % 4])
+	var hy := 1.8
+	var front := -0.14
+	match shape:
+		"halo":  # Brotherhood: an orb inside seven golden beads
+			s.ball(P.call(0, hy), Vector3(0.13, 0.15, 0.12), skin, 2, 10)
+			for i in 7:
+				var a := TAU * i / 7.0 + PI * 0.5
+				s.ball(P.call(cos(a) * 0.25, hy + sin(a) * 0.25, 0.03), Vector3(0.035, 0.035, 0.035), Color(0.96, 0.72, 0.12), 2, 5)
+		"cone":  # Serpents
+			s.solid([[P.call(0, hy - 0.14), 0.15, 0.15], [P.call(0, hy + 0.3), 0.005, 0.005]], 8, skin, 2)
+			s.solid([[P.call(0, hy - 0.17), 0.17, 0.17], [P.call(0, hy - 0.13), 0.17, 0.17]], 8, accent, 2)
+			front = -0.12
+		"cube":  # Violet Crown, and some who only pass through
+			s.solid([[P.call(0, hy - 0.13), 0.18, 0.18], [P.call(0, hy + 0.13), 0.18, 0.18]], 4, skin, 2, PI * 0.25)
+			front = -0.135
+		"prism":  # Amber Locusts
+			s.solid([[P.call(0, hy + 0.17), 0.19, 0.19], [P.call(0, hy - 0.19), 0.005, 0.005]], 3, skin, 2, -PI * 0.5)
+			front = -0.1
+		"drum":
+			s.solid([[P.call(0, hy - 0.13), 0.12, 0.12], [P.call(0, hy + 0.14), 0.12, 0.12]], 12, skin, 2)
+			front = -0.125
+		"disc":
+			s.solid([[P.call(0, hy - 0.16), 0.07, 0.035], [P.call(0, hy - 0.11), 0.15, 0.04], [P.call(0, hy + 0.11), 0.15, 0.04], [P.call(0, hy + 0.16), 0.07, 0.035]], 8, skin, 2)
+			front = -0.05
+		_:
+			s.ball(P.call(0, hy), Vector3(0.14, 0.15, 0.13), skin, 2, 10)
+	# one great eye
+	s.ball(P.call(0, hy + 0.01, front), Vector3(0.055, 0.055, 0.012), Color(0.93, 0.9, 0.8), 2, 10)
+	s.ball(P.call(0, hy + 0.01, front - 0.014), Vector3(0.024, 0.024, 0.008), ink, 2, 8)
+	# what is worn or grown hovers above, never touching
+	var above := hy + (0.42 if shape == "cone" else 0.27)
 	match style:
 		"cap":
-			s.solid([[P.call(0, 1.8), 0.13, 0.125], [P.call(0, 1.87), 0.09, 0.09]], 10, accent, 2)
-			s.tri(P.call(-0.09, 1.805, -0.1), P.call(0.0, 1.8, -0.24), P.call(0.09, 1.805, -0.1), accent, 2)
-			s.tri(P.call(0.09, 1.806, -0.1), P.call(0.0, 1.801, -0.24), P.call(-0.09, 1.806, -0.1), accent, 2)
+			s.solid([[P.call(0, above), 0.15, 0.15], [P.call(0, above + 0.035), 0.15, 0.15]], 10, accent, 2)
 		"bandana":
-			s.solid([[P.call(0, 1.775), 0.122, 0.118], [P.call(0, 1.82), 0.108, 0.105]], 10, accent, 2)
-			s.ball(P.call(0.02, 1.79, 0.13), Vector3(0.035, 0.035, 0.03), accent, 2, 4)
+			s.solid([[P.call(0, above), 0.11, 0.11], [P.call(0, above + 0.05), 0.11, 0.11]], 4, accent, 2)
 		"long":
-			s.solid([[P.call(0, 1.42, 0.1), 0.19, 0.03], [P.call(0, 1.86, 0.035), 0.09, 0.09]], 8, hair, 2)
+			s.solid([[P.call(0, 1.5, 0.22), 0.14, 0.015], [P.call(0, 1.96, 0.17), 0.06, 0.015]], 4, hair, 2)
 		"ponytail":
-			s.ball(P.call(0, 1.81, 0.02), Vector3(0.11, 0.07, 0.11), hair, 2, 8)
-			s.solid([[P.call(0, 1.52, 0.19), 0.01, 0.01], [P.call(0, 1.8, 0.11), 0.06, 0.05]], 5, hair, 2)
+			s.ball(P.call(0, above + 0.02, 0.08), Vector3(0.06, 0.06, 0.06), hair, 2, 6)
+			s.ball(P.call(0, above - 0.1, 0.2), Vector3(0.04, 0.04, 0.04), hair, 2, 6)
 		"afro":
-			s.ball(P.call(0, 1.86, 0.035), Vector3(0.19, 0.14, 0.18), hair, 2, 9)
+			s.ball(P.call(0, above + 0.06, 0.02), Vector3(0.15, 0.1, 0.15), hair, 2, 9)
 		"hood":
-			s.solid([[P.call(0, 1.56, 0.07), 0.2, 0.12], [P.call(0, 1.82, 0.045), 0.15, 0.13], [P.call(0, 2.0, 0.07), 0.01, 0.01]], 6, top.darkened(0.15), 2)
+			s.solid([[P.call(0, above - 0.02), 0.19, 0.19], [P.call(0, above + 0.2), 0.005, 0.005]], 6, top.darkened(0.15), 2)
 		"mask":
-			s.solid([[P.call(0, 1.6, -0.075), 0.05, 0.045], [P.call(0, 1.7, -0.09), 0.11, 0.045]], 6, accent, 2)
+			s.solid([[P.call(0, hy - 0.09, front - 0.05), 0.11, 0.012], [P.call(0, hy - 0.04, front - 0.05), 0.11, 0.012]], 4, accent, 2)
 		"bald":
 			pass
 		_:
-			s.ball(P.call(0, 1.815, 0.01), Vector3(0.115, 0.06, 0.115), hair, 2, 8)
+			s.ball(P.call(0, above, 0.01), Vector3(0.09, 0.025, 0.09), hair, 2, 8)
 	# limbs: tapered, with a bright bead at each joint
 	var bare := cut == "tank"
 	var sleeves: bool = cut in ["jacket", "hoodie", "uniform", "robe", "mask"] or style == "hood"
@@ -187,15 +211,15 @@ static func _sculpt(look: Dictionary) -> ArrayMesh:
 		var fa := 4 if side < 0 else 6
 		var x: float = side * (0.245 + 0.03 * (sh - 1.0))
 		s.ball(P.call(x, 1.45), Vector3(0.075, 0.075, 0.075) * build, skin if bare else top.darkened(0.2), ua)
-		s.solid([[P.call(side * 0.27, 1.19), 0.042, 0.042], [P.call(x, 1.44), 0.062 * build, 0.062 * build]], 5, skin if bare else top, ua)
+		s.solid([[P.call(side * 0.272, 1.22), 0.03, 0.03], [P.call(x, 1.38), 0.068 * build, 0.068 * build]], 5, skin if bare else top, ua)
 		s.ball(P.call(side * 0.272, 1.17), Vector3(0.042, 0.042, 0.042), accent, fa, 5)
-		s.solid([[P.call(side * 0.29, 0.89), 0.028, 0.028], [P.call(side * 0.273, 1.15), 0.048 * build, 0.048 * build]], 5, top if sleeves else skin, fa)
+		s.solid([[P.call(side * 0.29, 0.93), 0.018, 0.018], [P.call(side * 0.274, 1.11), 0.052 * build, 0.052 * build]], 5, top if sleeves else skin, fa)
 		s.ball(P.call(side * 0.292, 0.84), Vector3(0.04, 0.06, 0.04), skin, fa, 5)
 		var th := 7 if side < 0 else 9
 		var sn := 8 if side < 0 else 10
-		s.solid([[P.call(side * 0.115, 0.52), 0.055, 0.055], [P.call(side * 0.105, 0.9), 0.092 * hp, 0.092 * hp]], 6, pants, th)
+		s.solid([[P.call(side * 0.115, 0.57), 0.035, 0.035], [P.call(side * 0.107, 0.82), 0.1 * hp, 0.1 * hp]], 6, pants, th)
 		s.ball(P.call(side * 0.115, 0.5), Vector3(0.052, 0.052, 0.052), pants.lightened(0.2), sn, 5)
-		s.solid([[P.call(side * 0.12, 0.09), 0.036, 0.036], [P.call(side * 0.115, 0.48), 0.064, 0.064]], 6, skin if look.get("shorts", false) else pants, sn)
+		s.solid([[P.call(side * 0.12, 0.15), 0.022, 0.022], [P.call(side * 0.115, 0.43), 0.074, 0.074]], 6, skin if look.get("shorts", false) else pants, sn)
 		s.solid([[P.call(side * 0.12, 0.0, -0.05), 0.07, 0.14], [P.call(side * 0.12, 0.09, -0.01), 0.05, 0.07]], 4, shoes, sn, PI * 0.25)
 	if robe:
 		s.solid([[P.call(0, 0.24), 0.32, 0.22], [P.call(0, 1.06), 0.15, 0.11]], 8, top, 0)

@@ -1,7 +1,7 @@
 # Architecture
 - `core/`     autoloads: Settings (input, graphics), Game (state, data, save), Audio (synthesis).
 - `data/`     factions, vehicles, missions, manuscripts, radio (JSON).
-- `world/`    MapData (districts, roads, places, height), Backdrop (distant view), Chunk, Streamer, Landmarks, Wonders (landmarks), SkyCycle.
+- `world/`    MapData (districts, roads, places, height), Backdrop (distant view), Floaters (solids overhead), Chunk, Streamer, Landmarks, Wonders (landmarks), SkyCycle.
 - `gfx/`      procedural textures, batched mesh builder, shaders.
 - `actors/`   Looks (appearance presets), Humanoid (skinned mesh and skeleton), Player, NPC, MinHapi.  `vehicles/`  Vehicle physics (vehicle.gd) and meshes (vehicle_mesh.gd); wall compositions are in gfx/walls.gd; the look is set by gfx/shaders/abstract and grade.
 - `systems/`  Population, Wanted, Territory, Missions, Activities, Arsenal, Pickups, Stunts, Sigils, Phone, Minigames.

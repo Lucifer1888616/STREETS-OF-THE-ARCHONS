@@ -1436,6 +1436,16 @@ func test_looks() -> void:
 	Settings.detail = was
 	main.streamer.refresh()
 	check(Backdrop.skyline(Vector2(0, -3000), Vector2(0, 3100)).z > 0.0, "a far city shows on the horizon")
+	var here := Vector3(-960, 0, 3168)  # Emerald Grove
+	Game.set_turf("emerald_grove", "serpents")
+	var red := SkyCycle.turf_colour(here)
+	Game.set_turf("emerald_grove", "brotherhood")
+	var green := SkyCycle.turf_colour(here)
+	check(red.r > red.g and green.g > green.r, "the sky takes the colour of whoever holds the ground")
+	check(SkyCycle.turf_colour(Vector3(400, 0, 200)).a == 0.0, "open country stays neutral")
+	var overhead: Floaters = main.sky.floaters
+	overhead.follow(Vector3(3000, 0, -3000), 0.1)
+	check(overhead.items.all(func(i): return absf(i.node.position.x - 3000.0) <= Floaters.REACH), "solids overhead travel with you")
 	check(Backdrop.skyline(Vector2(0, 3000), Vector2(0, 3100)).z == 0.0, "none while you are inside it")
 
 ## Every look the streets can produce must build into a sound skinned figure.
@@ -1449,7 +1459,7 @@ func test_bodies() -> void:
 		f.dress(look)
 		var mi: MeshInstance3D = f.skeleton.get_children().filter(func(c): return c is MeshInstance3D)[0]
 		var box := mi.mesh.get_aabb()
-		if box.size.y < 1.6 or box.size.y > 2.2 or box.size.x > 0.8:
+		if box.size.y < 1.6 or box.size.y > 2.45 or box.size.x > 0.8:
 			bad.append(str(look.get("style")) + " " + str(box.size))
 		f.free()
 	check(bad.is_empty(), "%d figures are sound %s" % [looks.size(), str(bad.slice(0, 3))])

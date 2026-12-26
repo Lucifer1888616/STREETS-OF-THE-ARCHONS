@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 An abstract-art, retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.12: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.13: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -45,6 +45,10 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 - **Skydive:** leave a helicopter or plane in mid-air, then press Jump to open the parachute.
 - **The Amethyst** casino in Crown City: blackjack and slots.
 - **Jobs:** Interact inside a VIGIL patrol car (vigilante) or the ambulance by the kitchen (medic).
+
+## Reading the world
+The sky takes the colour of the gang that holds the ground you stand on. Head shapes show
+allegiance: beads in a halo (Brotherhood), cone (Serpents), cube (Violet Crown), pyramid (Locusts).
 
 ## First steps
 You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I. Chapters I and II (13 missions) are playable.

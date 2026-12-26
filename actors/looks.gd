@@ -49,11 +49,12 @@ static func variant(kind: String, faction: String, i: int) -> Dictionary:
 			look = {"skin": SKINS[i % SKINS.size()], "hair": HAIRS[i % 3], "female": i == 4, "build": [1.0, 1.14, 1.07, 0.95, 0.98, 1.2][i],
 				"cut": ["tee", "tank", "jacket", "tee", "tank", "hoodie"][i], "beard": i in [1, 5], "tattoo": i in [1, 3], "shorts": i == 3}
 			look.merge(Game.factions[faction].look, true)
+			look["head"] = {"brotherhood": "halo", "serpents": "cone", "crown": "cube", "locusts": "prism"}.get(faction, "orb")
 			if i == 4:
 				look["style"] = "ponytail"
 		"police":
 			look = {"skin": SKINS[i], "top": "1b2a4a", "pants": "141c30", "shoes": "151515", "accent": "1b2a4a", "style": "cap",
-				"cut": "uniform", "female": i == 3, "build": [1.0, 1.14, 1.07, 0.96][i]}
+				"cut": "uniform", "female": i == 3, "build": [1.0, 1.14, 1.07, 0.96][i], "head": "drum"}
 		"pilgrim":
 			look.merge({"top": "ede9dc", "pants": "ddd8c8", "accent": "d8b23a", "style": "hood", "cut": "robe", "robe": true, "shorts": false, "skirt": false}, true)
 		"worker":

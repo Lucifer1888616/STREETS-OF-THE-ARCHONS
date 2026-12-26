@@ -11,10 +11,10 @@ void fragment() {
 	vec3 col = texture(screen, SCREEN_UV).rgb;
 	float gx = luma(SCREEN_UV + vec2(px.x, 0.0)) - luma(SCREEN_UV - vec2(px.x, 0.0));
 	float gy = luma(SCREEN_UV + vec2(0.0, px.y)) - luma(SCREEN_UV - vec2(0.0, px.y));
-	float edge = smoothstep(0.09, 0.2, abs(gx) + abs(gy));
+	float edge = smoothstep(0.07, 0.17, abs(gx) + abs(gy));
 	col = mix(col, floor(col * 9.0 + 0.5) / 9.0, 0.55);
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(l), col, 1.15);
-	col = mix(col, vec3(0.06, 0.04, 0.12), edge * 0.85);
+	col = mix(col, vec3(0.05, 0.03, 0.11), edge * 0.95);
 	COLOR = vec4(col * grade_tint.rgb, 1.0);
 }

@@ -227,8 +227,8 @@ func _make_marker() -> void:
 
 func _make_givers() -> void:
 	var defs := {
-		"jacob": ["Sir Jacob", {"skin": "6a4028", "top": "ede9dc", "pants": "1f6a44", "accent": "d8b23a", "style": "bald", "cut": "robe", "robe": true, "beard": true, "hair": "8a8680"}],
-		"sean": ["Master Sean", {"skin": "c99a78", "top": "33608a", "pants": "2a3040", "accent": "1f9a55", "style": "cap", "cut": "jacket", "beard": true, "build": 1.12}],
+		"jacob": ["Sir Jacob", {"skin": "6a4028", "top": "ede9dc", "pants": "1f6a44", "accent": "d8b23a", "style": "bald", "cut": "robe", "robe": true, "beard": true, "hair": "8a8680", "head": "halo"}],
+		"sean": ["Master Sean", {"skin": "c99a78", "top": "33608a", "pants": "2a3040", "accent": "1f9a55", "style": "cap", "cut": "jacket", "beard": true, "build": 1.12, "head": "cube"}],
 	}
 	for id in defs:
 		var n := NPC.new()

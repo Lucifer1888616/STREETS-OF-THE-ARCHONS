@@ -71,7 +71,7 @@ const OUTFITS := {
 
 func wear(id: String) -> void:
 	var chosen: Dictionary = OUTFITS.get(id, OUTFITS.street).duplicate()
-	chosen.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": body_build()})
+	chosen.merge({"skin": "8a5a3c", "accent": "d8b23a", "beard": true, "build": body_build(), "head": "halo"})
 	look = chosen
 	fig.dress(look)
 

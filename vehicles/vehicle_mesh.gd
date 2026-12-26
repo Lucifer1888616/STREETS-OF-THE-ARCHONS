@@ -135,6 +135,7 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 	var z1 := z0 + minf(rise * front_rake * 1.4, cl * 0.4)
 	var z2 := z3 - minf(rise * back_rake * 1.4, cl * 0.35)
 	var base := belt - 0.02
+	var gap := 0.14          # the cabin floats clear of the hull
 	var seat_z := z0 + minf(cl * 0.42, 1.25)
 	v.seat = Vector3(-w * 0.21, h - 1.56, seat_z - 0.12)
 	if shape == "open":
@@ -142,16 +143,10 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 		for x in [-w * 0.22, w * 0.22]:
 			k.cbox(matte, Vector3(x, belt + 0.22, cz + 0.3), Vector3(0.4, 0.5, 0.14), trim)
 	else:
-		extrude(k, Mats.glass(), [Vector2(z0, base), Vector2(z3, base), Vector2(z2, h - 0.08), Vector2(z1, h - 0.08)], hw * 0.86, TINT)
+		extrude(k, Mats.glass(), [Vector2(z0, base + gap), Vector2(z3, base + gap), Vector2(z2, h + gap - 0.08), Vector2(z1, h + gap - 0.08)], hw * 0.86, TINT)
 		var lid := trim if shape in ["lowrider", "sedan", "bus"] and seed % 2 == 0 else col
-		extrude(k, paint, [Vector2(z1 - 0.08, h - 0.1), Vector2(z2 + 0.08, h - 0.1), Vector2(z2, h + 0.03), Vector2(z1, h + 0.03)], hw * 0.9, lid)
-		for side in [-1.0, 1.0]:
-			var x: float = side * hw * 0.87
-			k.tube(paint, Vector3(x, base, z0), Vector3(x, h - 0.08, z1), 0.05, col, 4)
-			k.tube(paint, Vector3(x, base, z3), Vector3(x, h - 0.08, z2), 0.06, col, 4)
-			for i in (int(cl / 1.3) if shape in ["bus", "van"] else 1):
-				var t := (i + 1.0) / ((int(cl / 1.3) if shape in ["bus", "van"] else 1) + 1.0)
-				k.tube(paint, Vector3(x, base, lerpf(z0, z3, t)), Vector3(x, h - 0.08, lerpf(z1, z2, t)), 0.04, col, 4)
+		var up := h + gap * 2.0
+		extrude(k, paint, [Vector2(z1 - 0.08, up - 0.1), Vector2(z2 + 0.08, up - 0.1), Vector2(z2, up + 0.03), Vector2(z1, up + 0.03)], hw * 0.9, lid)
 		# seats and a wheel, seen through the glass
 		for x in [-w * 0.21, w * 0.21]:
 			k.cbox(matte, Vector3(x, belt + 0.12, seat_z + 0.16), Vector3(w * 0.28, 0.34, 0.12), trim.darkened(0.3))
@@ -237,8 +232,8 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 		style = v.mods.get("wheels", style)
 		for z: float in axles:
 			for side in [-1.0, 1.0]:
-				arch(k, z, wr, side * (hw - 0.04), 0.1, trim if shape in ["lowrider", "muscle"] else col.darkened(0.3))
-				v.add_wheel(Vector3(side * (hw + 0.02), wr, z), wr, 0.34 if heavy or shape == "muscle" else 0.26, style)
+				arch(k, z, wr + 0.06, side * (hw + 0.17), 0.1, trim if shape in ["lowrider", "muscle"] else col.darkened(0.3))
+				v.add_wheel(Vector3(side * (hw + 0.17), wr, z), wr, 0.34 if heavy or shape == "muscle" else 0.26, style)
 
 static func open_top(shape: String) -> bool:
 	return shape == "open"

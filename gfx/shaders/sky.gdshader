@@ -27,6 +27,14 @@ void sky() {
 		vec2 f = abs(fract(g) - 0.5);
 		if (hash(cell) > 0.91 && f.x + f.y < 0.13 && EYEDIR.y > 0.06) col = mix(col, vec3(1.0, 0.85, 0.4), night);
 	}
+	// ruled lines across the heavens, and two lesser suns
+	float line1 = abs(dot(EYEDIR, normalize(vec3(0.6, 0.55, -0.2))));
+	float line2 = abs(dot(EYEDIR, normalize(vec3(-0.35, 0.7, 0.62))) - 0.18);
+	if (EYEDIR.y > 0.04 && (line1 < 0.0022 || line2 < 0.0016)) col = mix(col, vec3(0.07, 0.04, 0.14), 0.75);
+	float a2 = acos(clamp(dot(EYEDIR, normalize(vec3(-0.7, 0.42, -0.55))), -1.0, 1.0));
+	if (a2 < 0.075) col = mix(col, vec3(0.86, 0.23, 0.16), 0.85 - night * 0.4);
+	float a3 = acos(clamp(dot(EYEDIR, normalize(vec3(0.35, 0.3, -0.9))), -1.0, 1.0));
+	if (a3 < 0.05 && a3 > 0.033) col = mix(col, vec3(0.96, 0.72, 0.12), 0.9);
 	// clouds are floating lozenges on a slowly turning grid
 	if (EYEDIR.y > 0.08) {
 		vec2 uv = EYEDIR.xz / (EYEDIR.y + 0.25) * 2.2 + vec2(TIME * 0.008, 0.0);

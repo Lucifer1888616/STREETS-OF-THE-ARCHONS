@@ -1,4 +1,11 @@
-# Progress (version 0.12)
+# Progress (version 0.13)
+
+## New in 0.13: further into abstraction
+- Floating heads with a shape per gang and one eye; limbs that do not touch.
+- Cars with cabins and wheels standing off the body; hovering roofs; towers as twisting slabs.
+- Giant solids drifting overhead (no collision), ruled lines and extra suns, painted ground.
+- The sky takes the colour of whoever holds the district, and changes when you capture it.
+
 
 ## New in 0.12: abstract art style (replaces the realistic look)
 - Flat colour lit in hard steps, ink outlines, a banded sky with a ringed sun and lozenge clouds.
