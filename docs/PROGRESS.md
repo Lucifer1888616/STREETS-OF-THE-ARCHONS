@@ -1,11 +1,13 @@
-# Progress (version 0.11)
+# Progress (version 0.12)
 
-## New in 0.11: human models
-- 18 bodies built from real human anatomy (MakeHuman, CC0): men and women; average, muscular and
-  heavy; three face types. Sculpted heads and hands with fingers, about 4,300 triangles each.
-- Hair lifted from each skull; painted faces, clothes and chains mapped to the new shapes.
-- Still no facial or finger animation; clothes are painted on apart from skirts and robes.
-
+## New in 0.12: abstract art style (replaces the realistic look)
+- Flat colour lit in hard steps, ink outlines, a banded sky with a ringed sun and lozenge clouds.
+- People are jointed figures of cones and faceted balls; vehicles are wedges, discs and prisms.
+- Walls, ground and temple are geometric compositions; trees are solids; rooftop sculptures and
+  floating shapes on the horizon.
+- The realistic characters of 0.11 (and their MakeHuman data) were removed. They remain in the Git
+  history at commit 6f9f331.
+- Sections below about textures, car parts and human models describe earlier versions.
 
 ## New in 0.10: looks
 - Distant mountains and city skylines on the horizon.
@@ -125,7 +127,8 @@ The tests call game functions and teleport between objectives. They do not repla
 - Away from landmarks, Crown City, Ironhaven and the countryside use generic procedural blocks.
 - Rural life, forests and mountains are sparse. Rivers, railways, underground networks: absent.
 - Vehicles are generated from parameters: variants in a category share a silhouette family.
-- Character clothing is mostly painted onto the body; animation is code-driven.
+- "World detail: low" now saves only a few percent of geometry.
+- Characters share one set of proportions; animation is code-driven.
 - Water has moving texture and sheen, not true reflections. Lighting is per-vertex with
   darkening at wall bases, not baked lightmaps.
 - Radio is short synthesised loops and text bulletins. There is no voice acting.

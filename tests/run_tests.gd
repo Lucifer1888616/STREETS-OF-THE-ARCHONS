@@ -1432,43 +1432,24 @@ func test_looks() -> void:
 	main.streamer.load_all_now(main.player.global_position)
 	await frames(20)
 	var low := _meshes(main.streamer)
-	check(low > 0 and low < high * 0.9, "low world detail draws less (%d against %d vertices)" % [low, high])
+	check(low > 0 and low < high * 0.97, "low world detail draws less (%d against %d vertices)" % [low, high])
 	Settings.detail = was
 	main.streamer.refresh()
 	check(Backdrop.skyline(Vector2(0, -3000), Vector2(0, 3100)).z > 0.0, "a far city shows on the horizon")
 	check(Backdrop.skyline(Vector2(0, 3000), Vector2(0, 3100)).z == 0.0, "none while you are inside it")
 
-## Every converted body must load whole: in range, human-sized, no stretched triangles.
+## Every look the streets can produce must build into a sound skinned figure.
 func test_bodies() -> void:
-	print("bodies")
+	print("figures")
 	var bad := []
-	var count := 0
-	for sex in ["male", "female"]:
-		for shape in ["mid", "fit", "big"]:
-			for face in ["african", "asian", "caucasian"]:
-				var id := "%s_%s_%s" % [sex, shape, face]
-				var d := BodyData.load_body(id)
-				if d == null:
-					bad.append(id + " missing")
-					continue
-				count += 1
-				var n := d.pos.size()
-				var longest := 0.0
-				var high := 0.0
-				var in_range := d.index.size() % 3 == 0 and not d.index.is_empty()
-				for i in d.index:
-					in_range = in_range and i >= 0 and i < n
-				if in_range:
-					for i in range(0, d.index.size(), 3):
-						var a := d.pos[d.index[i]]
-						var b := d.pos[d.index[i + 1]]
-						var c := d.pos[d.index[i + 2]]
-						longest = maxf(longest, maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))))
-				for p in d.pos:
-					high = maxf(high, p.y)
-				var weighted := true
-				for i in n:
-					weighted = weighted and d.bones[i * 4] < 11 and absf(d.weights[i * 4] + d.weights[i * 4 + 1] - 1.0) < 0.01
-				if not in_range or longest > 0.45 or high < 1.6 or high > 1.9 or not weighted:
-					bad.append("%s (range %s, longest edge %.2f, height %.2f)" % [id, in_range, longest, high])
-	check(count == 18 and bad.is_empty(), "18 bodies are sound %s" % str(bad.slice(0, 3)))
+	var looks := Looks.all()
+	for look in looks:
+		var f := Humanoid.new()
+		add_child(f)
+		f.dress(look)
+		var mi: MeshInstance3D = f.skeleton.get_children().filter(func(c): return c is MeshInstance3D)[0]
+		var box := mi.mesh.get_aabb()
+		if box.size.y < 1.6 or box.size.y > 2.2 or box.size.x > 0.8:
+			bad.append(str(look.get("style")) + " " + str(box.size))
+		f.free()
+	check(bad.is_empty(), "%d figures are sound %s" % [looks.size(), str(bad.slice(0, 3))])

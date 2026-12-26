@@ -11,14 +11,15 @@ const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
 
 # hour, sky top, horizon, sun colour, sun energy, ambient
 const KEYS := [
-	[0.0, Color(0.015, 0.025, 0.11), Color(0.07, 0.1, 0.24), Color(0.4, 0.5, 0.9), 0.34, Color(0.34, 0.4, 0.66)],
-	[5.0, Color(0.04, 0.06, 0.2), Color(0.24, 0.18, 0.34), Color(0.5, 0.5, 0.8), 0.25, Color(0.36, 0.38, 0.62)],
-	[7.0, Color(0.3, 0.45, 0.72), Color(0.96, 0.66, 0.45), Color(1.0, 0.78, 0.55), 0.85, Color(0.55, 0.48, 0.5)],
-	[12.0, Color(0.22, 0.46, 0.82), Color(0.7, 0.79, 0.86), Color(1.0, 0.96, 0.88), 1.05, Color(0.62, 0.62, 0.66)],
-	[17.0, Color(0.3, 0.38, 0.7), Color(0.98, 0.68, 0.36), Color(1.0, 0.72, 0.42), 0.95, Color(0.6, 0.48, 0.45)],
-	[19.0, Color(0.16, 0.12, 0.38), Color(0.98, 0.4, 0.2), Color(1.0, 0.45, 0.25), 0.6, Color(0.46, 0.3, 0.42)],
-	[21.0, Color(0.02, 0.03, 0.14), Color(0.1, 0.11, 0.28), Color(0.4, 0.5, 0.9), 0.36, Color(0.36, 0.4, 0.66)],
-	[24.0, Color(0.015, 0.025, 0.11), Color(0.07, 0.1, 0.24), Color(0.4, 0.5, 0.9), 0.34, Color(0.34, 0.4, 0.66)],
+	[0.0, Color(0.09, 0.07, 0.32), Color(0.22, 0.18, 0.52), Color(0.55, 0.65, 1.0), 0.45, Color(0.34, 0.4, 0.66)],
+	[5.0, Color(0.16, 0.1, 0.42), Color(0.62, 0.3, 0.56), Color(0.7, 0.6, 1.0), 0.5, Color(0.36, 0.38, 0.62)],
+	[7.0, Color(0.12, 0.42, 0.7), Color(1.0, 0.62, 0.45), Color(1.0, 0.82, 0.6), 0.95, Color(0.55, 0.48, 0.5)],
+	[8.2, Color(0.02, 0.38, 0.72), Color(0.58, 0.88, 0.84), Color(1.0, 0.92, 0.78), 1.0, Color(0.6, 0.58, 0.6)],
+	[12.0, Color(0.02, 0.4, 0.74), Color(0.55, 0.9, 0.86), Color(1.0, 0.96, 0.86), 1.05, Color(0.62, 0.62, 0.66)],
+	[17.0, Color(0.14, 0.25, 0.62), Color(1.0, 0.7, 0.2), Color(1.0, 0.76, 0.42), 1.0, Color(0.6, 0.48, 0.45)],
+	[19.0, Color(0.26, 0.07, 0.46), Color(1.0, 0.3, 0.24), Color(1.0, 0.5, 0.28), 0.8, Color(0.46, 0.3, 0.42)],
+	[21.0, Color(0.1, 0.07, 0.34), Color(0.3, 0.2, 0.56), Color(0.55, 0.65, 1.0), 0.48, Color(0.36, 0.4, 0.66)],
+	[24.0, Color(0.09, 0.07, 0.32), Color(0.22, 0.18, 0.52), Color(0.55, 0.65, 1.0), 0.45, Color(0.34, 0.4, 0.66)],
 ]
 
 func _ready() -> void:
@@ -115,9 +116,9 @@ func apply() -> void:
 	sm.set_shader_parameter("cloud_cover", {"rain": 0.85, "haze": 0.6}.get(Game.weather, 0.42))
 	# hazy, smog-warmed horizon by day
 	var warm := (1.0 - dark) * (1.0 - overcast)
-	hor = hor.lerp(Color(0.95, 0.72, 0.48), 0.22 * warm)
+	hor = hor.lerp(Color(1.0, 0.72, 0.48), 0.06 * warm)
 	sm.set_shader_parameter("horizon_color", hor)
-	RenderingServer.global_shader_parameter_set("grade_tint", Color(1.045, 1.0, 0.925).lerp(Color(0.92, 0.95, 1.1), dark))
+	RenderingServer.global_shader_parameter_set("grade_tint", Color(1.0, 1.0, 1.0).lerp(Color(0.97, 0.98, 1.08), dark))
 	backdrop.colours(hor, top, dark, overcast)
 	env.fog_light_color = hor
 	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0

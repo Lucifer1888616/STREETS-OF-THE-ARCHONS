@@ -1,21 +1,20 @@
 shader_type canvas_item;
 
-// Sixth-generation console look: soft focus, a little bloom, warm cast and punchy contrast.
+// Ink outlines wherever the picture changes sharply, and a slight poster step.
 uniform sampler2D screen : hint_screen_texture, filter_linear;
 global uniform vec4 grade_tint;
 
+float luma(vec2 uv) { return dot(texture(screen, uv).rgb, vec3(0.299, 0.587, 0.114)); }
+
 void fragment() {
-	vec2 px = SCREEN_PIXEL_SIZE * 1.6;
+	vec2 px = SCREEN_PIXEL_SIZE * 1.25;
 	vec3 col = texture(screen, SCREEN_UV).rgb;
-	vec3 soft = (texture(screen, SCREEN_UV + vec2(px.x, px.y)).rgb + texture(screen, SCREEN_UV + vec2(-px.x, px.y)).rgb
-		+ texture(screen, SCREEN_UV + vec2(px.x, -px.y)).rgb + texture(screen, SCREEN_UV - px).rgb) * 0.25;
-	vec3 wide = (texture(screen, SCREEN_UV + vec2(px.x * 4.0, 0.0)).rgb + texture(screen, SCREEN_UV - vec2(px.x * 4.0, 0.0)).rgb
-		+ texture(screen, SCREEN_UV + vec2(0.0, px.y * 4.0)).rgb + texture(screen, SCREEN_UV - vec2(0.0, px.y * 4.0)).rgb) * 0.25;
-	col = mix(col, soft, 0.3);
-	col += max(wide - vec3(0.62), vec3(0.0)) * 0.55;
-	float luma = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(vec3(luma), col, 1.02);
-	col = (col - 0.5) * 1.035 + 0.5;
-	col *= grade_tint.rgb;
-	COLOR = vec4(col, 1.0);
+	float gx = luma(SCREEN_UV + vec2(px.x, 0.0)) - luma(SCREEN_UV - vec2(px.x, 0.0));
+	float gy = luma(SCREEN_UV + vec2(0.0, px.y)) - luma(SCREEN_UV - vec2(0.0, px.y));
+	float edge = smoothstep(0.09, 0.2, abs(gx) + abs(gy));
+	col = mix(col, floor(col * 9.0 + 0.5) / 9.0, 0.55);
+	float l = dot(col, vec3(0.299, 0.587, 0.114));
+	col = mix(vec3(l), col, 1.15);
+	col = mix(col, vec3(0.06, 0.04, 0.12), edge * 0.85);
+	COLOR = vec4(col * grade_tint.rgb, 1.0);
 }

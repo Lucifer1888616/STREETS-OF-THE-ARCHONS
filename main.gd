@@ -116,11 +116,7 @@ func _ready() -> void:
 	_make_scrolls()
 	_make_signals()
 	_place_player(Vector3(-1040, 0.3, 3040))
-	SkinPaint.prewarm(Looks.all())
 	menus.title()
-
-func _exit_tree() -> void:
-	SkinPaint.shutdown()
 
 # ------------------------------------------------------------------ set-up
 
