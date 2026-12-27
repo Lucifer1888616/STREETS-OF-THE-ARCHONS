@@ -14,6 +14,10 @@ var weapon_id := "pistol"
 var stand := 0.94   # hip height when standing
 var phase := 0.0
 var punch_t := 0.0
+var punch_left := false
+var kick_t := 0.0
+var lean := 0.0        # bank into a turn
+var move_angle := 0.0  # travel direction relative to facing, for strafing legs
 var down := 0.0
 var roll := 0.0     # 0..1 through a dodge roll
 
@@ -264,8 +268,12 @@ func set_weapon(id: String) -> void:
 		gun.mesh = Arsenal.mesh(id)
 		weapon_id = id
 
-func punch() -> void:
+func punch(left := false) -> void:
 	punch_t = 0.3
+	punch_left = left
+
+func kick() -> void:
+	kick_t = 0.42
 
 func _bend(bone: int, euler: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(bone, Quaternion.from_euler(euler))
@@ -276,6 +284,7 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 		return
 	phase += delta * (3.2 + speed * 1.45) if speed > 0.1 else delta * 1.5
 	punch_t = maxf(0.0, punch_t - delta)
+	kick_t = maxf(0.0, kick_t - delta)
 	var amount := clampf(speed / 6.0, 0.0, 1.0) if speed > 0.1 else 0.0
 	var run := clampf((speed - 3.0) / 4.0, 0.0, 1.0)
 	var swing := sin(phase) * amount
@@ -289,7 +298,23 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 	var knees := [-maxf(0.0, cos(phase)) * amount * 1.5 - 0.03, -maxf(0.0, -cos(phase)) * amount * 1.5 - 0.03]
 	var arms := [Vector3(-swing * 0.7, 0, -0.07 - idle), Vector3(swing * 0.7, 0, 0.07 + idle)]
 	var elbows := [0.18 + run * 1.1 + maxf(0.0, -swing) * 0.4, 0.18 + run * 1.1 + maxf(0.0, swing) * 0.4]
+	if absf(move_angle) > 0.1:  # sidestep and backpedal rather than run on the spot
+		var fore := cos(move_angle)
+		var across := sin(move_angle)
+		legs = [Vector3(swing * 0.85 * fore, 0, swing * 0.45 * across), Vector3(-swing * 0.85 * fore, 0, -swing * 0.45 * across)]
 	match mode:
+		"jump":
+			legs = [Vector3(0.9, 0, -0.05), Vector3(-0.25, 0, 0.05)]
+			knees = [-1.3, -0.6]
+			arms = [Vector3(-0.3, 0, -0.55), Vector3(0.9, 0, 0.45)]
+			elbows = [0.8, 0.8]
+			torso.x = -0.18
+		"land":
+			hips.y = stand - 0.24
+			torso.x = -0.45
+			legs = [Vector3(0.75, 0, -0.08), Vector3(0.75, 0, 0.08)]
+			knees = [-1.3, -1.3]
+			arms = [Vector3(0.5, 0, -0.35), Vector3(0.5, 0, 0.35)]
 		"sit":
 			hips.y = 0.56
 			legs = [Vector3(1.45, 0, -0.06), Vector3(1.45, 0, 0.06)]
@@ -384,9 +409,18 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			elbows = [0.7, 0.7]
 	if punch_t > 0.0:
 		var k := sin((1.0 - punch_t / 0.3) * PI)
-		arms[1] = Vector3(PI * 0.5 * k, 0, 0)
-		elbows[1] = lerpf(1.7, 0.1, k)
-		torso.y = 0.45 * k
+		var hand := 0 if punch_left else 1
+		arms[hand] = Vector3(PI * 0.5 * k, 0, 0)
+		elbows[hand] = lerpf(1.7, 0.1, k)
+		torso.y = -0.45 * k if punch_left else 0.45 * k
+	if kick_t > 0.0:
+		var k := sin((1.0 - kick_t / 0.42) * PI)
+		legs[1] = Vector3(1.7 * k, 0, 0.1)
+		knees[1] = -1.6 * (1.0 - k) - 0.05
+		legs[0] = Vector3(-0.15 * k, 0, -0.05)
+		torso.x = 0.3 * k
+		arms = [Vector3(0.3, 0, -0.9 * k), Vector3(-0.5 * k, 0, 0.7 * k)]
+	torso.z += lean
 	skeleton.set_bone_pose_position(0, hips)
 	_bend(1, torso)
 	_bend(2, head)

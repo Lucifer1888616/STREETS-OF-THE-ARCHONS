@@ -38,6 +38,15 @@ var frozen := false
 var _climb_from := Vector3.ZERO
 var _climb_to := Vector3.ZERO
 var _cam_dist := 4.2
+var pace := 0.0       # planar speed on the ground, which builds and bleeds off
+var heading := 0.0    # direction of travel, which turns in arcs at speed
+var air_t := 0.0
+var land_t := 0.0
+var _out_t := 0.0
+var _out_from := Vector3.ZERO
+const WALK := 1.9
+const JOG := 4.8
+const SPRINT := 7.6
 
 func setup(w: Node) -> void:
 	world = w
@@ -165,6 +174,17 @@ func teleport(p: Vector3) -> void:
 	roll_t = 0.0
 	_fall = 0.0
 	velocity = Vector3.ZERO
+	pace = 0.0
+	air_t = 0.0
+	land_t = 0.0
+	climbing = 0.0
+	_out_t = 0.0
+	fig.position = Vector3.ZERO
+
+## Visual only: the figure slides from the seat to where it now stands.
+func step_out(seat: Vector3) -> void:
+	_out_t = 0.35
+	_out_from = seat - global_position
 
 func _physics_process(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
@@ -187,13 +207,13 @@ func _physics_process(delta: float) -> void:
 		return
 	var input := Vector2.ZERO if frozen else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if climbing > 0.0:
-		climbing = maxf(0.0, climbing - delta * 2.2)
-		var t := 1.0 - climbing
-		global_position = _climb_from.lerp(_climb_to, t)
-		global_position.y = lerpf(_climb_from.y, _climb_to.y, minf(1.0, t * 1.6))
-		fig.animate(delta, 2.0, "crouch")
-		_camera(delta)
+		_climbing(delta)
 		return
+	if _out_t > 0.0:
+		_out_t = maxf(0.0, _out_t - delta)
+		fig.global_position = global_position + _out_from * (_out_t / 0.35)
+		if _out_t <= 0.0:
+			fig.position = Vector3.ZERO
 	if roll_t > 0.0:
 		_rolling(delta)
 		return
@@ -207,9 +227,10 @@ func _physics_process(delta: float) -> void:
 	var aiming := Input.is_action_pressed("aim") and not frozen
 	var ground := MapData.height(global_position.x, global_position.z)
 	swimming = global_position.y < MapData.WATER_Y - 0.55 and ground < MapData.WATER_Y - 1.1
-	var speed := 4.3
+	var walking := Input.is_action_pressed("walk")
+	var speed := WALK if walking else JOG
 	if sprinting:
-		speed = 7.2 + Game.stats.stamina * 0.02 - maxf(0.0, Game.stats.fat - 40.0) * 0.03
+		speed = SPRINT + Game.stats.stamina * 0.02 - maxf(0.0, Game.stats.fat - 40.0) * 0.03
 		Game.train("fat", -delta * 0.08)
 		stamina = maxf(0.0, stamina - delta * 14.0 * (1.0 - Game.stats.stamina * 0.006))
 		Game.train("stamina", delta * 0.12)
@@ -225,11 +246,39 @@ func _physics_process(delta: float) -> void:
 			Game.train("swimming", delta * 0.3)
 	if input.length() > 0.1:
 		meditating = false
-	# the camera swings with you through turns once you stop moving it yourself
-	if _idle_look > 2.0 and not aiming and lock == null and input.y < -0.3 and absf(input.x) > 0.2:
-		cam_yaw -= input.x * delta * 1.1
-	velocity.x = move_toward(velocity.x, dir.x * speed, delta * 45.0)
-	velocity.z = move_toward(velocity.z, dir.z * speed, delta * 45.0)
+	land_t = maxf(0.0, land_t - delta)
+	var push := clampf(input.length(), 0.0, 1.0)  # a gentle stick walks, a full one jogs
+	var strafing := aiming or lock != null or crouching or swimming
+	var planar := Vector3(velocity.x, 0, velocity.z)
+	if not is_on_floor() and not swimming:
+		# committed to the jump: only a little steering
+		if push > 0.1:
+			planar = planar.move_toward(dir.normalized() * maxf(planar.length(), 2.0), delta * 4.0)
+		pace = planar.length()
+	elif strafing:
+		planar = planar.move_toward(dir * speed, delta * 32.0)
+		pace = planar.length()
+		if pace > 0.2:
+			heading = atan2(planar.x, planar.z)
+	elif push > 0.1:
+		var target := atan2(dir.x, dir.z)
+		if pace < 0.6:
+			heading = target
+		var diff := angle_difference(heading, target)
+		if absf(diff) > 2.3 and pace > 5.5:  # plant a foot and turn right round
+			pace = 1.5
+			heading = target
+			Audio.sfx("skid", -16.0)
+		var turn := delta * (6.0 if pace > 6.0 else 14.0)
+		heading += clampf(angle_difference(heading, target), -turn, turn)
+		var goal := speed * push * (0.6 if land_t > 0.0 else 1.0)
+		pace = move_toward(pace, goal, delta * (15.0 if goal > pace else 20.0))
+		planar = Vector3(sin(heading), 0, cos(heading)) * pace
+	else:
+		pace = move_toward(pace, 0.0, delta * 24.0)
+		planar = Vector3(sin(heading), 0, cos(heading)) * pace
+	velocity.x = planar.x
+	velocity.z = planar.z
 	if swimming:
 		var vy := 0.0
 		if Input.is_action_pressed("jump"):
@@ -258,14 +307,27 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= 18.0 * delta
 	blocking = aiming and lock == null and Arsenal.get_def(Game.current_weapon()).get("melee", false)
 	move_and_slide()
+	# a wall takes the speed out of you
+	pace = minf(pace, Vector2(get_real_velocity().x, get_real_velocity().z).length() + 1.5)
+	# catch a ledge out of a jump
+	if not is_on_floor() and not swimming and velocity.y < 2.5 and air_t > 0.1 and input.y < -0.5 and not frozen:
+		if _try_climb():
+			return
 	# a long drop hurts
 	if is_on_floor() or swimming:
+		if air_t > 0.35 and not swimming:  # landing
+			if _fall < -9.0 and pace > 3.0:
+				start_roll(Vector3(velocity.x, 0, velocity.z))
+			else:
+				land_t = 0.22
+		air_t = 0.0
 		if _fall < -13.0 and not swimming:
 			world.damage(self, (-_fall - 13.0) * 7.0, null)
 			shake = 0.6
 			Audio.sfx("crash", -6.0)
 		_fall = 0.0
 	else:
+		air_t += delta
 		_fall = minf(_fall, velocity.y)
 	if global_position.y < ground - 1.0:
 		global_position.y = ground + 0.1
@@ -279,10 +341,20 @@ func _physics_process(delta: float) -> void:
 		cam_yaw = lerp_angle(cam_yaw, atan2(-face.x, -face.z), minf(1.0, delta * 5.0))
 	elif aiming:
 		face = forward()
+	elif pace > 0.4:
+		face = Vector3(velocity.x, 0, velocity.z)
 	elif dir.length() > 0.1:
 		face = dir
+	var was := rotation.y
 	if face.length() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), minf(1.0, delta * 14.0))
+	# lean into turns; legs follow the way you are really going
+	var turning := angle_difference(was, rotation.y) / maxf(delta, 0.001)
+	fig.lean = lerpf(fig.lean, clampf(turning * pace * 0.008, -0.22, 0.22), minf(1.0, delta * 10.0))
+	fig.move_angle = angle_difference(rotation.y, atan2(-velocity.x, -velocity.z)) if pace > 0.4 and strafing else 0.0
+	# the camera drifts round behind you once you leave it alone
+	if _idle_look > 1.2 and not strafing and pace > 3.0 and input.y < -0.3 and absf(input.x) > 0.15:
+		cam_yaw = lerp_angle(cam_yaw, atan2(-velocity.x, -velocity.z), minf(1.0, delta * 1.3))
 	if not frozen:
 		var gun: bool = not Arsenal.get_def(Game.current_weapon()).get("melee", false)
 		if Input.is_action_just_pressed("aim") and gun and lock == null:
@@ -311,6 +383,10 @@ func _physics_process(delta: float) -> void:
 		mode = "meditate"
 	elif swimming:
 		mode = "swim"
+	elif not is_on_floor() and air_t > 0.08:
+		mode = "jump"
+	elif land_t > 0.0:
+		mode = "land"
 	elif crouching:
 		mode = "crouch"
 	elif armed and (aiming or lock != null or cooldown > 0.0):
@@ -413,6 +489,19 @@ func _weapon_wheel(delta: float) -> void:
 static func wheel_sector(dir: Vector2, n: int) -> int:
 	return posmod(roundi((dir.angle() + PI * 0.5) / (TAU / n)), n)
 
+func _climbing(delta: float) -> void:
+	climbing = maxf(0.0, climbing - delta * 1.6)
+	var t := 1.0 - climbing
+	var grip := maxf(_climb_from.y, _climb_to.y - 1.35)  # hands on the edge
+	if t < 0.45:
+		global_position = Vector3(_climb_from.x, lerpf(_climb_from.y, grip, t / 0.45), _climb_from.z)
+		fig.animate(delta, 0.0, "hang")
+	else:
+		var k := (t - 0.45) / 0.55
+		global_position = Vector3(lerpf(_climb_from.x, _climb_to.x, k * k), lerpf(grip, _climb_to.y, minf(1.0, k * 1.5)), lerpf(_climb_from.z, _climb_to.z, k * k))
+		fig.animate(delta, 2.0, "crouch")
+	_camera(delta)
+
 func _try_climb() -> bool:
 	var f := Vector3(-sin(rotation.y), 0, -cos(rotation.y))
 	var space := get_world_3d().direct_space_state
@@ -438,15 +527,24 @@ func attack(aiming: bool) -> void:
 	var w := Arsenal.get_def(id)
 	if w.get("melee", false):
 		cooldown = w.rate
-		fig.punch()
+		var flying := pace > 6.0 and id == "fists"
 		var best: NPC = lock if lock != null and lock.global_position.distance_to(global_position) < w.range else world.nearest_target(global_position, forward(), w.range)
 		combo = combo % 3 + 1
 		_combo_t = 0.9
+		if flying or (combo == 3 and id == "fists"):
+			fig.kick()
+		else:
+			fig.punch(combo == 2)
 		if best != null:
 			Audio.sfx("punch")
 			var to := best.global_position - global_position
 			rotation.y = atan2(-to.x, -to.z)
 			var hit: float = w.damage + Game.stats.strength * 0.2 + Game.stats.combat * 0.15
+			if flying:
+				hit *= 1.6
+				cooldown = 0.9
+				best.knock = Vector3(to.x, 0, to.z).normalized() * 11.0
+				shake = 0.3
 			if combo == 3:  # the finisher sends them sprawling
 				hit *= 1.9
 				cooldown = w.rate * 1.6
@@ -556,5 +654,11 @@ func _camera(delta: float) -> void:
 	want.y = maxf(want.y, MapData.height(want.x, want.z) + 0.25)
 	if shake > 0.0:
 		want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.18
+	var rush := 0.0
+	if vehicle != null:
+		rush = clampf((absf(vehicle.speed) - 12.0) / 30.0, 0.0, 1.0) * 11.0
+	elif pace > 5.5:
+		rush = 7.0
+	cam.fov = lerpf(cam.fov, 68.0 + rush, minf(1.0, delta * 4.0))
 	cam.global_position = want
 	cam.global_transform.basis = rot

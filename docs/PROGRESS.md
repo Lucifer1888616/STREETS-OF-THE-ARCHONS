@@ -1,4 +1,12 @@
-# Progress (version 0.17)
+# Progress (version 0.18)
+
+## New in 0.18: movement
+- Walk (Alt), jog and sprint with momentum; sprints turn in arcs and reversals plant and turn.
+- Committed jumps with landing recovery, landing rolls, mid-air ledge grabs, hang then pull-up.
+- Alternating punches, kick finisher, flying kick at a run; sidestep and backpedal legs when locked.
+- Camera drifts behind you and widens at speed; you are seen stepping out of cars.
+- Poses are code-driven, not motion captured. How it feels has not been judged by a person.
+
 
 ## New in 0.17: Chapter IV, "The Violet Crown"
 - Six missions (m20-m25): the drive to Crown City, Marant's limousine, the studio under the Black Cube.

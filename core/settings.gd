@@ -9,6 +9,7 @@ const ACTIONS := {
 	"move_back": ["Move back / Brake", [KEY_S, KEY_DOWN], [], [], [JOY_AXIS_LEFT_Y, 1.0]],
 	"move_left": ["Move left / Steer left", [KEY_A, KEY_LEFT], [], [], [JOY_AXIS_LEFT_X, -1.0]],
 	"move_right": ["Move right / Steer right", [KEY_D, KEY_RIGHT], [], [], [JOY_AXIS_LEFT_X, 1.0]],
+	"walk": ["Walk (hold)", [KEY_ALT], [], []],
 	"sprint": ["Sprint / Boost", [KEY_SHIFT], [], [JOY_BUTTON_A]],
 	"jump": ["Jump / Handbrake / Ascend", [KEY_SPACE], [], [JOY_BUTTON_X]],
 	"crouch": ["Crouch / Dive / Descend", [KEY_CTRL, KEY_C], [], [JOY_BUTTON_LEFT_STICK]],

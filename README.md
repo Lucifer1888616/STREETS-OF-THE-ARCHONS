@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A cel-shaded, retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.17: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.18: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -14,6 +14,7 @@ This is version 0.17: a playable first slice, not the finished game. See `docs/P
 |---|---|---|
 | Move / steer | WASD or arrows | left stick |
 | Camera | mouse | right stick |
+| Walk | hold Alt | push the stick gently |
 | Sprint | Shift | A |
 | Jump, handbrake, ascend | Space | X |
 | Crouch, dive, descend | Ctrl or C | left stick press |
@@ -37,7 +38,7 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 - **Lose the heat:** drive into a "Quiet Respray" booth ($100, marked $ on the map).
 - **Stunt ramps:** on the airstrip, near Last Water, on the Sun Coast and in the western forest.
 - A burning car gives you a few seconds to get out.
-- **Fight:** hold Aim to lock on, press Jump to dodge-roll, land three punches for a finisher,
+- **Fight:** hold Aim to lock on, press Jump to dodge-roll, chain three blows to end with a kick (or attack at a sprint for a flying kick),
   and raise your guard by aiming with fists or bat. Parked cars are cover.
 - **Paint over** rival sigils: hold Interact beside one (24 around New Amenti).
 - **Mod garage:** drive to Sean's garage for nitrous (Shift), wheels, spoiler, underglow, hydraulics.
@@ -48,6 +49,8 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 
 ## Reading the world
 The sky is tinted with the colour of the gang that holds the ground you stand on.
+
+**Climbing:** jump at a wall or ledge while holding forward to catch it and pull yourself up.
 
 ## First steps
 You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I. Chapters I to IV (25 missions) are playable.

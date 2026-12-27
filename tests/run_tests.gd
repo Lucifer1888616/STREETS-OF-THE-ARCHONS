@@ -75,6 +75,7 @@ func _ready() -> void:
 	await test_scenes()
 	await test_chapter_three()
 	await test_chapter_four()
+	await test_movement()
 	await test_looks()
 	test_bodies()
 	print("\n%d passed, %d failed" % [passes, fails])
@@ -1785,4 +1786,100 @@ func test_chapter_four() -> void:
 	await _finish_talk("m25")
 	check(Game.missions_done.size() == 25 and main.hud.banner_title == "CHAPTER IV COMPLETE", "Chapter IV finished")
 	check(Game.territories.violet_strip.owner == "brotherhood", "and the Violet Strip is yours")
+	await quiet()
+
+func test_movement() -> void:
+	print("movement")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	var road := Vector3(-1056, 0.3, 3060)
+	main._place_player(road)
+	p.cam_yaw = 0.0
+	await frames(30)
+	var speed := func() -> float: return Vector2(p.velocity.x, p.velocity.z).length()
+	Input.action_press("move_forward")
+	await frames(4)
+	check(speed.call() > 0.3 and speed.call() < Player.JOG - 1.0, "speed builds rather than snapping on (%.1f)" % speed.call())
+	await frames(60)
+	check(absf(speed.call() - Player.JOG) < 0.4, "settling into a jog")
+	Input.action_press("walk")
+	await frames(40)
+	check(absf(speed.call() - Player.WALK) < 0.4, "holding walk slows to a stroll")
+	Input.action_release("walk")
+	Input.action_press("sprint")
+	await frames(60)
+	check(speed.call() > 6.8 and p.cam.fov > 72.0, "sprinting, with the view opening up")
+	var h := p.heading
+	Input.action_press("move_right")
+	await frames(3)
+	check(absf(angle_difference(h, p.heading)) < 0.5, "a sprint turns in an arc")
+	await frames(30)
+	check(absf(angle_difference(h, p.heading)) > 0.5, "and does come round")
+	Input.action_release("move_right")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	await frames(40)
+	check(speed.call() < 0.1, "and you come to rest")
+	main._place_player(road)
+	p.cam_yaw = 0.0
+	await frames(20)
+	Input.action_press("jump")
+	await frames(2)
+	Input.action_release("jump")
+	var landed := false
+	var airborne := false
+	for i in 90:
+		await frames(1)
+		airborne = airborne or (not p.is_on_floor() and p.air_t > 0.1)
+		landed = landed or p.land_t > 0.0
+	check(airborne and landed, "a jump ends in a landing")
+	# a wall to climb
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4, 2.0, 1.5)
+	shape.shape = box
+	wall.add_child(shape)
+	main.add_child(wall)
+	wall.global_position = Vector3(road.x, p.global_position.y + 1.0, road.z - 1.6)
+	p.rotation.y = 0.0
+	var floor_y := p.global_position.y
+	await frames(5)
+	check(p._try_climb(), "a ledge in front can be grabbed")
+	await frames(10)
+	check(p.climbing > 0.55 and p.global_position.y < floor_y + 1.2, "first hanging from it")
+	await frames(60)
+	check(p.climbing == 0.0 and p.global_position.y > floor_y + 1.6, "then hauling up on top")
+	wall.queue_free()
+	# fists
+	main._place_player(road)
+	await frames(20)
+	Game.weapon = 0
+	p.combo = 0
+	p.cooldown = 0.0
+	p.attack(false)
+	p.cooldown = 0.0
+	p.attack(false)
+	check(p.fig.punch_left, "punches alternate hands")
+	p.cooldown = 0.0
+	p.attack(false)
+	check(p.fig.kick_t > 0.0, "the third blow is a kick")
+	p.fig.kick_t = 0.0
+	p.combo = 0
+	p.cooldown = 0.0
+	p.pace = Player.SPRINT
+	p.attack(false)
+	check(p.fig.kick_t > 0.0, "a running attack is a flying kick")
+	# stepping out of a car
+	await frames(30)
+	var car: Vehicle = await _car("harbor_saloon", road + Vector3(3, 0, 0))
+	main.enter_vehicle(car)
+	await frames(20)
+	main.exit_vehicle()
+	await frames(2)
+	check(p.fig.position.length() > 0.2, "you are seen stepping out")
+	await frames(40)
+	check(p.fig.position.length() < 0.01, "and end up standing by the door")
+	car.queue_free()
 	await quiet()

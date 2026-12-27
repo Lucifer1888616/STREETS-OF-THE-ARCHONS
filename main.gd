@@ -593,6 +593,9 @@ func exit_vehicle() -> void:
 	player.teleport(spot + Vector3(0, 0.3, 0))
 	player.get_node("Shape").disabled = false
 	player.fig.visible = true
+	if bail <= 10.0:
+		player.rotation.y = v.rotation.y
+		player.step_out(v.global_transform * v.seat)
 	if bail > 10.0:  # jumping from a moving car: the car rolls on without you
 		player.start_roll(-v.global_transform.basis.z)
 		damage(player, (bail - 10.0) * 1.2, null)
