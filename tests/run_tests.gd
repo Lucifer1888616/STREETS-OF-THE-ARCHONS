@@ -74,6 +74,7 @@ func _ready() -> void:
 	await test_chapter_two()
 	await test_scenes()
 	await test_chapter_three()
+	await test_chapter_four()
 	await test_looks()
 	test_bodies()
 	print("\n%d passed, %d failed" % [passes, fails])
@@ -1634,4 +1635,154 @@ func test_chapter_three() -> void:
 	await _finish_talk("m19")
 	check(Game.missions_done.size() == 19 and main.hud.banner_title == "CHAPTER III COMPLETE", "Chapter III finished")
 	check(Game.territories.redwater.owner == "brotherhood", "and Redwater changes hands")
+	await quiet()
+
+func _into_studio(hold_step: String) -> void:
+	await _goto(Studio.DOOR)
+	await frames(15)
+	check(Studio.contains(main.player.global_position) and main.missions.step.get("type") == hold_step, "inside the studio for the %s" % hold_step)
+
+func test_chapter_four() -> void:
+	print("chapter IV")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	for m in Game.missions:
+		if int(m.chapter) < 4:
+			Game.missions_done.append(m.id)
+	Game.money = 1000
+	check(ms.next_available().id == "m20", "chapter IV follows chapter III")
+	# m20: the drive north
+	await _start("m20")
+	var car: Vehicle = main.population.spawn_vehicle("grove_regal", Vector3(2400, 0.4, -2688), 0.0)
+	main._place_player(car.global_position + Vector3(2, 0.2, 0))
+	await frames(10)
+	main.enter_vehicle(car)
+	await frames(20)
+	await _clear_guards()
+	await _finish_talk("m20")
+	main.exit_vehicle()
+	await quiet()
+	# m21: the limousine
+	await _start("m21")
+	var q: Vehicle = ms.quarry
+	check(q != null and q.spec.id == "crown_limousine", "the long car sets off")
+	for i in 4000:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "tail" or not is_instance_valid(q):
+			break
+		p.global_position = q.global_position - Vector3(q.ai_dir.x, 0, q.ai_dir.y) * 25.0 + Vector3(0, 0.3, 0)
+		p.velocity = Vector3.ZERO
+		Game.health = Game.max_health()
+	await _goto(ms.marker)
+	await _finish_talk("m21")
+	await quiet()
+	# m22: stealth
+	await _start("m22")
+	await _into_studio("sneak")
+	await frames(10)
+	var guard: NPC = ms._foes[0]
+	check(ms._foes.size() == 4 and guard.state == "walk", "four watchers walk their rounds")
+	var from := guard.global_position
+	await frames(90)
+	check(flat(from, guard.global_position) > 1.0, "and they do move")
+	for f in ms._foes:
+		f.set_physics_process(false)
+		f.global_position = Studio.at(Vector3(25, 0.2, 25))
+	guard.global_position = Studio.at(Vector3(-12, 0.2, 5))
+	guard.rotation.y = 0.0  # looking north, at the screen
+	p.global_position = Studio.at(Vector3(-12, 0.2, 13))
+	p.velocity = Vector3.ZERO
+	await frames(5)
+	check(not ms.seen_by(guard), "behind them, you are not seen")
+	guard.rotation.y = PI  # turns round
+	await frames(5)
+	check(ms.seen_by(guard), "standing over a screen, you are")
+	Input.action_press("crouch")
+	await frames(10)
+	check(not ms.seen_by(guard), "crouched behind it, you are not")
+	Input.action_release("crouch")
+	await frames(100)
+	check(ms.alarmed and ms.step.type == "sneak", "linger and the alarm sounds, but the job goes on")
+	await _clear_guards()
+	await _goto(ms.marker)
+	await frames(10)
+	await skip_dialogue()
+	await frames(5)
+	await _goto(ms.marker)
+	await frames(10)
+	check(not Vault.contains(p.global_position), "back out into the plaza")
+	await _finish_talk("m22")
+	await quiet()
+	# m23: the presenter
+	await _start("m23")
+	await _into_studio("defeat")
+	await _clear_guards()
+	await frames(60)
+	check(ms.step.type == "escort" and ms.escortee != null and ms.escortee.state == "idle" and flat(ms.escortee.global_position, Studio.at(Vector3(20, 0, -25))) < 2.0, "Delia waits across the floor")
+	p.global_position = ms.escortee.global_position + Vector3(-2, 0.2, 2)
+	p.velocity = Vector3.ZERO
+	await frames(10)
+	check(ms.escortee.state == "follow" and ms.step.type == "escort", "and comes once you reach her")
+	p.global_position = Studio.at(Vector3(0, 0.3, 25))
+	for i in 1500:
+		await get_tree().physics_frame
+		Game.health = Game.max_health()
+		if ms.step.get("type") != "escort":
+			break
+	check(ms.step.get("type") == "goto", "and reaches the door")
+	await frames(60)
+	check(flat(ms.escortee.global_position, p.global_position) < 20.0, "she comes out with you")
+	await _goto(ms.marker)
+	await _finish_talk("m23")
+	await quiet()
+	# m24: fail once, retry, then break the transmitters with real bullets
+	await _start("m24")
+	await _into_studio("destroy")
+	ms.fail("testing")
+	await frames(10)
+	check(not Vault.contains(p.global_position) and ms.objective().begins_with("Retry at the door"), "failing puts you outside the studio door")
+	p.global_position = Studio.DOOR
+	await frames(10)
+	main.interact()
+	await frames(15)
+	check(Studio.contains(p.global_position) and Game.mission_active == "m24", "and you can go straight back in")
+	if ms.step.type != "destroy":
+		await frames(10)
+	for i in 3:
+		var core: Vector3 = Studio.at(Studio.CORES[i])
+		for shot in 12:
+			Game.give("rifle", 1)
+			p.fire("rifle", core + Vector3(0, 1.6, 4), core + Vector3(0, 1.6, 0), [p.get_rid()])
+			await frames(2)
+		check(main.studio.health[i] <= 0.0, "transmitter %d shot out" % (i + 1))
+		Game.health = Game.max_health()
+	check(ms.step.type == "goto", "the city goes off air")
+	await _clear_guards()
+	await _goto(ms.marker)
+	await _finish_talk("m24")
+	await quiet()
+	# m25: Marant
+	await _start("m25")
+	await _into_studio("boss")
+	check(ms.boss != null and ms.boss.label_name == "Madame Marant" and Studio.contains(ms.boss.global_position), "she waits on her own stage")
+	ms.boss.hurt(300.0, p)
+	await frames(5)
+	check(ms._foes.size() == 4, "half beaten, she calls security")
+	await _clear_guards()
+	await frames(5)
+	await skip_dialogue()
+	await frames(5)
+	check(main.menus.current == "choice", "her fate is yours")
+	main.menus.close()
+	ms._chosen(0)
+	await frames(3)
+	await skip_dialogue()
+	await frames(3)
+	await _goto(ms.marker)
+	await frames(10)
+	await _finish_talk("m25")
+	check(Game.missions_done.size() == 25 and main.hud.banner_title == "CHAPTER IV COMPLETE", "Chapter IV finished")
+	check(Game.territories.violet_strip.owner == "brotherhood", "and the Violet Strip is yours")
 	await quiet()

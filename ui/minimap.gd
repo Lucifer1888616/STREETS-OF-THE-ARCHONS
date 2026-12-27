@@ -57,7 +57,7 @@ func _draw() -> void:
 		if not full:
 			_draw_vault(p3)
 			return
-		p3 = Vault.HATCH  # on the big map you are under the refinery
+		p3 = Missions.door_of("studio" if Studio.contains(p3) else "vault")  # the big map shows the way in
 	var me := Vector2(p3.x, p3.z)
 	var centre := pan if full else me
 	var rot: float = 0.0 if full else world.player.cam_yaw
@@ -174,35 +174,52 @@ func _draw() -> void:
 		var north := Vector2(0, -1).rotated(rot) * (size.x * 0.5 - 10.0)
 		draw_string(font, size * 0.5 + north + Vector2(-5, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 
-## Floor plan of the cistern: walls, pillars, cell, wheels, foes and the way out.
+## Floor plan of an interior: walls, cover, foes, the goal and the way out.
 func _draw_vault(p3: Vector3) -> void:
+	var studio := Studio.contains(p3)
+	var origin: Vector3 = Studio.ORIGIN if studio else Vault.ORIGIN
+	var half: float = Studio.HALF if studio else Vault.HALF
 	var rot: float = world.player.cam_yaw
-	var k := size.x * 0.5 / (Vault.HALF * 1.45)
+	var k := size.x * 0.5 / (half * 1.45)
 	var T := func(x: float, z: float) -> Vector2: return size * 0.5 + Vector2(x, z).rotated(rot) * k
 	var box := func(x: float, z: float, hx: float, hz: float) -> PackedVector2Array:
 		return PackedVector2Array([T.call(x - hx, z - hz), T.call(x + hx, z - hz), T.call(x + hx, z + hz), T.call(x - hx, z + hz)])
 	draw_circle(size * 0.5, size.x * 0.5, Color(0.08, 0.05, 0.14, 0.94))
-	draw_colored_polygon(box.call(0.0, 0.0, Vault.HALF, Vault.HALF), Color(0.3, 0.14, 0.24))
-	for x in Vault.PILLARS_X:
-		for z in Vault.PILLARS_Z:
-			draw_colored_polygon(box.call(x, z, 1.6, 1.6), Color(0.55, 0.45, 0.62))
-	var cell: PackedVector2Array = box.call(Vault.CELL.x, Vault.CELL.z, 3.0, 3.0)
-	cell.append(cell[0])
-	draw_polyline(cell, Color(0.93, 0.9, 0.8), 2.0)
+	draw_colored_polygon(box.call(0.0, 0.0, half, half), Color(0.2, 0.14, 0.34) if studio else Color(0.3, 0.14, 0.24))
+	var ms: Missions = world.missions
+	if studio:
+		for s in Studio.SCREENS:
+			draw_colored_polygon(box.call(s[0], s[1], maxf(0.8, s[2] * 0.5), maxf(0.8, s[3] * 0.5)), Color(0.55, 0.45, 0.72))
+		if ms.step.get("type") == "destroy":
+			for i in 3:
+				var c: Vector3 = Studio.CORES[i]
+				draw_circle(T.call(c.x, c.z), 6.0, Color(0.35, 0.9, 0.5) if world.studio.health[i] <= 0.0 else Color(0.95, 0.3, 1.0))
+	else:
+		for x in Vault.PILLARS_X:
+			for z in Vault.PILLARS_Z:
+				draw_colored_polygon(box.call(x, z, 1.6, 1.6), Color(0.55, 0.45, 0.62))
+		var cell: PackedVector2Array = box.call(Vault.CELL.x, Vault.CELL.z, 3.0, 3.0)
+		cell.append(cell[0])
+		draw_polyline(cell, Color(0.93, 0.9, 0.8), 2.0)
+		if ms.step.get("type") == "activate":
+			for i in 3:
+				var v: Vector3 = Vault.VALVES[i]
+				draw_circle(T.call(v.x, v.z), 6.0, Color(0.35, 0.9, 0.5) if ms.valves_done.has(i) else Color(0.95, 0.3, 0.2))
 	draw_colored_polygon(box.call(0.0, 28.5, 2.0, 1.2), Color(0.3, 0.9, 1.0))
-	var here: Vector3 = p3 - Vault.ORIGIN
-	if world.missions.step.get("type") == "activate":
-		for i in 3:
-			var v: Vector3 = Vault.VALVES[i]
-			draw_circle(T.call(v.x, v.z), 6.0, Color(0.35, 0.9, 0.5) if world.missions.valves_done.has(i) else Color(0.95, 0.3, 0.2))
 	for n in world.population.peds:
 		if is_instance_valid(n) and n.alive() and Vault.contains(n.global_position):
-			var at: Vector3 = n.global_position - Vault.ORIGIN
+			var at: Vector3 = n.global_position - origin
 			draw_circle(T.call(at.x, at.z), 4.0, Color(0.4, 0.95, 1.0) if n.kind == "ally" else Color(1.0, 0.35, 0.3))
-	var m = world.missions.marker
+			if ms.step.get("type") == "sneak" and not ms.alarmed:  # which way they are looking
+				var f: Vector3 = -n.global_transform.basis.z
+				draw_colored_polygon(PackedVector2Array([T.call(at.x, at.z),
+					T.call(at.x + f.rotated(Vector3.UP, 0.9).x * 9.0, at.z + f.rotated(Vector3.UP, 0.9).z * 9.0),
+					T.call(at.x + f.rotated(Vector3.UP, -0.9).x * 9.0, at.z + f.rotated(Vector3.UP, -0.9).z * 9.0)]), Color(1.0, 0.8, 0.2, 0.25))
+	var m = ms.marker
 	if m != null and Vault.contains(m):
-		var at: Vector3 = m - Vault.ORIGIN
+		var at: Vector3 = m - origin
 		draw_arc(T.call(at.x, at.z), 9.0, 0, TAU, 16, Color(1.0, 0.85, 0.1), 3.0)
+	var here: Vector3 = p3 - origin
 	var me: Vector2 = T.call(here.x, here.z)
 	var a: float = -world.player.rotation.y + rot
 	draw_colored_polygon(PackedVector2Array([me + Vector2(0, -9).rotated(a), me + Vector2(6, 7).rotated(a), me + Vector2(-6, 7).rotated(a)]), Color.WHITE)

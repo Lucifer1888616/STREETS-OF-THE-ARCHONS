@@ -18,6 +18,7 @@ var minigames: Minigames
 var cutscene: Cutscene
 var street: StreetLife
 var vault: Vault
+var studio: Studio
 var hand: Array = []   # blackjack: your cards
 var dealer: Array = []
 var hud: Hud
@@ -50,6 +51,8 @@ func _ready() -> void:
 	landmarks.build()
 	vault = Vault.new()
 	add_child(vault)
+	studio = Studio.new()
+	add_child(studio)
 	population = Population.new()
 	population.world = self
 	add_child(population)
@@ -196,7 +199,7 @@ func load_slot(slot: int) -> void:
 	var active := Game.mission_active
 	Game.mission_active = ""
 	# a save made underground restarts the mission, so come back up first
-	_place_player(Vault.HATCH + Vector3(0, 0, 4) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
+	_place_player(Missions.door_of("studio" if Studio.contains(Game.player_pos) else "vault") + Vector3(0, 0, 4) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
 	if active != "":
 		missions.start(active)
 	_refresh_scrolls()
@@ -741,15 +744,15 @@ func puff(at: Vector3) -> void:
 
 # ------------------------------------------------------------------ interaction
 
-## Down the hatch: fade, then stand at the foot of the ladder.
-func enter_vault() -> void:
+## Through a hatch or door: fade, then stand just inside.
+func enter_room(room: String) -> void:
 	if player.vehicle != null:
 		exit_vehicle()
 	player.cam_yaw = 0.0
-	_place_player(Vault.at(Vault.ENTRY))
+	_place_player(Studio.at(Studio.ENTRY) if room == "studio" else Vault.at(Vault.ENTRY))
 	hud.fade_in()
 
-func leave_vault(to: Vector3) -> void:
+func leave_room(to: Vector3) -> void:
 	_place_player(to)
 	hud.fade_in()
 
@@ -760,7 +763,7 @@ func _near(place: String, r := 4.5) -> bool:
 func _find_context() -> Array:
 	var pos := player.global_position
 	var flat := Vector2(pos.x, pos.z)
-	if not missions.retry_info().is_empty() and pos.distance_to(Vault.HATCH) < 7.0 and player.vehicle == null:
+	if not missions.retry_info().is_empty() and pos.distance_to(Missions.door_of(missions.retry_info().get("room", "vault"))) < 7.0 and player.vehicle == null:
 		return ["Go back down and try again", func(): missions.retry()]
 	var valve := missions.valve_near(pos)
 	if valve >= 0:

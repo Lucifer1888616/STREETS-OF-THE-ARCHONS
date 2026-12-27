@@ -1,4 +1,14 @@
-# Progress (version 0.16)
+# Progress (version 0.17)
+
+## New in 0.17: Chapter IV, "The Violet Crown"
+- Six missions (m20-m25): the drive to Crown City, Marant's limousine, the studio under the Black Cube.
+- Stealth: watchers patrol and see in front of them; screens and crouching hide you. Being seen
+  raises an alarm and brings guards rather than failing the mission.
+- Three transmitters that bullets destroy; a presenter to fetch and bring to the Temple.
+- Boss: Madame Marant, who calls security at half health, then a choice. The Violet Strip and Black
+  Cube Plaza pass to the Brotherhood.
+- Not checked by a person: difficulty, and whether the stealth feels fair.
+
 
 ## New in 0.16: Dreamcast-style look (replaces the abstract look of 0.12-0.15)
 - Back: the human character models, curved car bodies, painted textures and solid buildings of 0.11.
@@ -169,7 +179,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapters IV-VIII (about 51 of the roughly 70 missions) and the multiple endings.
+- Chapters V-VIII (about 45 of the roughly 70 missions) and the multiple endings.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.

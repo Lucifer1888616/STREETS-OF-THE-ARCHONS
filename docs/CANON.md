@@ -40,3 +40,9 @@ beyond those in the brief; radio stations; manuscripts; Chapter I dialogue.
 Cassius Vane, Ilvenn, the water ledger and the Redwater cistern are inventions of this game.
 Ilvenn is written as a follower of the Way of the Open Current (volume 2), and one line of theirs
 quotes Nhar'Zetha's principle on reverence and domination. Please review these for canon.
+
+## Chapter IV (game-original events)
+The "Saturnian Covenant" of the design brief is written as the Violet Crown serving the Saturnian
+Machine Dominion (volume 1). The voice HERMENEUS is named for the Throne of interpretation and
+communication among the Seven Computational Thrones; speaking through a human broadcast is this
+game's invention, as are Delia Voss, the studio, the running orders and the transmitters.

@@ -493,7 +493,9 @@ func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
 		if not hit.is_empty():
 			end = hit.position
 			world.puff(end)
-			if hit.collider is NPC or hit.collider is Vehicle:
+			if hit.collider.has_meta("core"):
+				world.missions.hit_core(hit.collider.get_meta("core"), w.damage + Game.stats.combat * 0.15)
+			elif hit.collider is NPC or hit.collider is Vehicle:
 				world.damage(hit.collider, w.damage + Game.stats.combat * 0.15, self)
 				Game.practise(id, 0.5)
 		world.tracer(from, end)

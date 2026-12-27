@@ -188,6 +188,12 @@ func _draw_overlay() -> void:
 				overlay.draw_colored_polygon(mark, Color(1.0, 0.95, 0.9))
 				overlay.draw_polyline(PackedVector2Array([mark[0], mark[1], mark[2], mark[0]]), Color(0.9, 0.1, 0.1), 3.0)
 	var ms: Missions = world.missions
+	if ms.step.get("type") == "sneak" and (ms.suspicion > 0.02 or ms.alarmed):
+		var w := 220.0
+		var at := Vector2((overlay.size.x - w) * 0.5, 54.0)
+		overlay.draw_rect(Rect2(at - Vector2(3, 3), Vector2(w + 6, 16)), Color(0.06, 0.04, 0.12))
+		overlay.draw_rect(Rect2(at, Vector2(w * (1.0 if ms.alarmed else ms.suspicion), 10)), Color(0.9, 0.2, 0.15) if ms.alarmed else Color(1.0, 0.8, 0.2))
+		overlay.draw_string(ThemeDB.fallback_font, at + Vector2(0, -8), "ALARM" if ms.alarmed else "NOTICED", HORIZONTAL_ALIGNMENT_CENTER, w, 18, Color(0.93, 0.9, 0.8))
 	if ms.step.get("type") == "boss" and ms.boss != null and is_instance_valid(ms.boss) and ms.boss.alive():
 		var w := minf(520.0, overlay.size.x * 0.4)
 		var at := Vector2((overlay.size.x - w) * 0.5, 54.0)

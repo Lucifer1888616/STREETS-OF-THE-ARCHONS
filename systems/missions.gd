@@ -19,6 +19,12 @@ var _base := 0
 var escortee: NPC
 var boss: NPC
 var valves_done: Array = []
+var suspicion := 0.0      # 0 to 1 while sneaking
+var alarmed := false
+var _summoned := false
+
+static func indoors(s: Dictionary) -> bool:
+	return s.has("vault") or s.has("studio")
 
 func mission(id: String) -> Dictionary:
 	for m in Game.missions:
@@ -36,6 +42,8 @@ func pos_of(s: Dictionary) -> Vector3:
 	var p := Vector2.ZERO
 	if s.has("vault"):
 		return Vault.at(Vector3(s.vault[0], s.vault[1], s.vault[2]))
+	if s.has("studio"):
+		return Studio.at(Vector3(s.studio[0], s.studio[1], s.studio[2]))
 	if s.has("at"):
 		p = MapData.place(s.at).pos
 	elif s.has("pos"):
@@ -57,7 +65,7 @@ func start(id: String) -> bool:
 func objective() -> String:
 	if Game.mission_active == "":
 		if not retry_info().is_empty():
-			return "Retry from the hatch at the Serpent Refinery, Redwater"
+			return "Retry at the door of the studio, Black Cube Plaza" if retry_info().get("room") == "studio" else "Retry from the hatch at the Serpent Refinery, Redwater"
 		var n := next_available()
 		return "" if n.is_empty() else "Next: %s (%s)" % [n.title, MapData.place(n.start).name]
 	var text: String = step.get("text", "")
@@ -66,6 +74,8 @@ func objective() -> String:
 		"tail": text += "  %d%%" % int(_progress / float(step.seconds) * 100.0)
 		"survive": text += "  wave %d/%d" % [wave, int(step.waves)]
 		"activate": text += "  %d/3  %ds" % [valves_done.size(), int(ceilf(time_left))]
+		"sneak": text += "  (ALARM)" if alarmed else ""
+		"destroy": text += "  %d/3" % _broken()
 	if step.has("timer"):
 		text += "  %ds" % int(ceilf(time_left))
 	return text
@@ -97,6 +107,9 @@ func _enter_step() -> void:
 	_progress = 0.0
 	_near = 0.0
 	_far = 0.0
+	suspicion = 0.0
+	alarmed = false
+	_summoned = false
 	match step.type:
 		"paint":
 			_base = Game.flags.get("sigils", []).size()
@@ -120,32 +133,42 @@ func _enter_step() -> void:
 			wave = 0
 			_next_wave()
 		"enter":
-			world.vault.set_gate(false)
-			world.vault.set_water(0.0)
-			world.enter_vault()
+			if step.get("room", "vault") == "studio":
+				world.studio.reset_cores()
+			else:
+				world.vault.set_gate(false)
+				world.vault.set_water(0.0)
+			world.enter_room(step.get("room", "vault"))
 			_advance.call_deferred()
 		"exit":
-			world.leave_vault(pos_of(step))
+			world.leave_room(pos_of(step))
 			_advance.call_deferred()
 		"activate":
 			valves_done.clear()
 			marker = Vault.at(Vault.VALVES[0])
 		"escort":
-			world.vault.set_gate(true)
+			if step.has("vault") or not step.has("studio"):
+				world.vault.set_gate(true)
 			marker = pos_of(step)
 			if escortee == null or not is_instance_valid(escortee):
-				escortee = world.population.spawn_npc(Vault.at(Vault.CELL), "gang", "brotherhood")
+				var start := Vault.at(Vault.CELL)
+				if step.has("from"):
+					start = Studio.at(Vector3(step.from[0], step.from[1], step.from[2]))
+				escortee = world.population.spawn_npc(start, "gang", "brotherhood")
 				escortee.fig.dress(step.look)
 				_rename(escortee, step.who, Color(0.4, 0.95, 1.0))
 			escortee.kind = "ally"
 			escortee.mission_tag = "escort"
 			escortee.health = 140.0
-			escortee.state = "follow"
+			# someone across the room waits to be fetched
+			escortee.state = "idle" if step.has("from") else "follow"
 		"boss":
 			var at: Vector3 = world.player.global_position + world.player.forward() * 9.0
 			if quarry != null and is_instance_valid(quarry):
 				at = quarry.global_position + quarry.global_transform.basis.x * -3.0
 			at.y = maxf(MapData.height(at.x, at.z), 0.0) + 0.4
+			if indoors(step):
+				at = pos_of(step)
 			boss = world.population.spawn_npc(at, "gang", step.faction)
 			boss.mission_tag = "mission"
 			boss.health = float(step.health)
@@ -182,7 +205,7 @@ func _enter_step() -> void:
 			else:
 				marker = world.player.global_position + Vector3(3, 0, 0)
 			var crate := MeshInstance3D.new()
-			if step.has("vault"):  # a turning crystal
+			if indoors(step):  # a turning crystal
 				var gem := SphereMesh.new()
 				gem.radius = 0.45
 				gem.height = 1.3
@@ -196,14 +219,29 @@ func _enter_step() -> void:
 				box.material = Mats.flat(Color(0.7, 0.5, 0.2), 0.3)
 				crate.mesh = box
 			world.add_child(crate)
-			crate.global_position = marker + Vector3(0, 0.9 if step.has("vault") else 0.3, 0)
-			if step.has("vault"):
+			crate.global_position = marker + Vector3(0, 0.9 if indoors(step) else 0.3, 0)
+			if indoors(step):
 				crate.create_tween().set_loops().tween_property(crate, "rotation:y", TAU, 3.0).from(0.0)
 			_items.append(crate)
 		"defeat":
 			marker = pos_of(step)
 			_spawn_foes()
 		"capture":
+			marker = pos_of(step)
+		"sneak":
+			marker = pos_of(step)
+			for w in step.watchers:
+				var a := Studio.at(Vector3(w[0], 0.2, w[1]))
+				var b := Studio.at(Vector3(w[2], 0.2, w[3]))
+				var n: NPC = world.population.spawn_npc(a, "gang", "crown")
+				n.mission_tag = "mission"
+				n.armed = false
+				n.loop = [a, b]
+				n.loop_i = 1
+				n.speed = 1.7
+				n.state = "walk"
+				_foes.append(n)
+		"destroy":
 			marker = pos_of(step)
 		_:
 			push_error("Unknown mission step " + step.type)
@@ -213,7 +251,7 @@ func _spawn_foes() -> void:
 		var n: NPC = world.population.spawn_npc(pos_of(step) + Vector3(i * 2.5 - 1.0, 0, 2.0), "gang", step.faction)
 		n.mission_tag = "mission"
 		n.state = "idle"
-		n.armed = step.has("vault") and i % 2 == 0
+		n.armed = indoors(step) and i % 2 == 0
 		n.weapon = "pistol"
 		_foes.append(n)
 
@@ -235,6 +273,9 @@ func _complete(m: Dictionary) -> void:
 	_dismiss_escort()
 	if m.id == "m19":
 		Game.set_turf("redwater", "brotherhood")
+	if m.id == "m25":
+		Game.set_turf("violet_strip", "brotherhood")
+		Game.set_turf("black_cube_plaza", "brotherhood")
 	Game.missions_done.append(m.id)
 	Game.flags.erase("retry")
 	Game.mission_active = ""
@@ -247,8 +288,8 @@ func _complete(m: Dictionary) -> void:
 	Game.story_event.emit(m.id)
 	var following := next_available()
 	if following.is_empty() or int(following.chapter) != int(m.chapter):
-		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent"}
-		var numeral: String = ["", "I", "II", "III"][int(m.chapter)]
+		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown"}
+		var numeral: String = ["", "I", "II", "III", "IV"][int(m.chapter)]
 		world.hud.banner("CHAPTER %s COMPLETE" % numeral, names[int(m.chapter)], Color(0.5, 1.0, 0.65), 6.0)
 		if following.is_empty():
 			Game.say("The later chapters are not built yet; the city stays open.")
@@ -262,7 +303,7 @@ func fail(reason: String) -> void:
 	_dismiss_escort()
 	world.vault.set_water(0.0)
 	if Vault.contains(world.player.global_position):
-		world.leave_vault(Vault.HATCH + Vector3(0, 0, 4))
+		world.leave_room(door_of("studio" if Studio.contains(world.player.global_position) else "vault") + Vector3(0, 0, 4))
 	for n in disciples:
 		if is_instance_valid(n) and n.kind != "ally":
 			n.queue_free()
@@ -334,7 +375,7 @@ func tick(delta: float) -> void:
 			for f in _foes:
 				if is_instance_valid(f) and f.alive():
 					standing += 1
-					var alerted: bool = step.has("vault") and f.global_position.distance_to(pos) < 17.0
+					var alerted: bool = indoors(step) and f.global_position.distance_to(pos) < 17.0
 					if f.state == "idle" and (alerted or (f.global_position.distance_to(pos) < 4.0 and p.lock == f)):
 						f.engage(p)
 			if standing == 0:
@@ -442,6 +483,12 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 		"escort":
 			if escortee == null or not is_instance_valid(escortee) or not escortee.alive():
 				fail("%s fell" % step.who)
+			elif escortee.state == "idle":
+				marker = escortee.global_position
+				if pos.distance_to(marker) < 5.0:
+					escortee.state = "follow"
+					marker = pos_of(step)
+					Game.say("%s is with you." % step.who)
 			elif escortee.global_position.distance_to(marker) < float(step.radius) and pos.distance_to(marker) < float(step.radius):
 				_advance()
 		"activate":
@@ -459,6 +506,22 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 				_advance()
 			else:
 				marker = boss.global_position
+				if not _summoned and step.has("guards") and boss.health < boss.full * 0.5:
+					_summoned = true
+					Game.say("Security!")
+					_send_guards(int(step.guards), step.faction)
+		"sneak":
+			_watch(delta)
+			if pos.distance_to(marker) < float(step.radius):
+				if not alarmed:
+					Game.train("discernment", 6.0)
+					Game.say("Nobody saw you.")
+				_advance()
+		"destroy":
+			for i in 3:
+				if world.studio.health[i] > 0.0:
+					marker = Studio.at(Studio.CORES[i])
+					break
 		"survive":
 			var standing := 0
 			for f in _foes:
@@ -493,23 +556,73 @@ func turn_valve(i: int) -> void:
 		world.vault.drain()
 		_advance()
 	else:
-		_reinforce()
+		_send_guards(2, "serpents")
 
 func _dismiss_escort() -> void:
 	if escortee != null and is_instance_valid(escortee):
 		escortee.queue_free()
 	escortee = null
 
-## Two more guards come down the ladder end while the wheels turn.
-func _reinforce() -> void:
-	for x in [-4.0, 4.0]:
-		var n: NPC = world.population.spawn_npc(Vault.at(Vector3(x * (1 + valves_done.size()), 0.3, 18.0)), "gang", "serpents")
+## Guards arrive at the door end of whichever room you are in.
+func _send_guards(count: int, faction: String) -> void:
+	var studio := Studio.contains(world.player.global_position)
+	for i in count:
+		var local := Vector3((i - (count - 1) * 0.5) * 7.0, 0.3, 17.0)
+		var n: NPC = world.population.spawn_npc(Studio.at(local) if studio else Vault.at(local), "gang", faction)
 		n.mission_tag = "mission"
 		n.health = 40.0
-		n.armed = x > 0.0
+		n.armed = i % 2 == 1
 		n.weapon = "pistol"
 		n.engage(world.player)
 		_foes.append(n)
+
+## Watchers see in front of them, not through walls or screens, and half as far if you crouch.
+func seen_by(n: NPC) -> bool:
+	var p: Player = world.player
+	var to := p.global_position - n.global_position
+	to.y = 0
+	var d := to.length()
+	if d > (6.5 if p.crouching else 13.0):
+		return false
+	if d > 2.0 and to.normalized().dot(-n.global_transform.basis.z) < 0.55:
+		return false
+	var at: Vector3 = world.aim_point(p)
+	return world.cover_between(n.global_position + Vector3(0, 1.55, 0), at, p).distance_to(at) < 0.05
+
+func _watch(delta: float) -> void:
+	if alarmed:
+		return
+	var seen := false
+	for f in _foes:
+		if is_instance_valid(f) and f.alive():
+			seen = seen or f.state == "fight" or seen_by(f)
+	suspicion = clampf(suspicion + (delta / 1.1 if seen else -delta / 2.5), 0.0, 1.0)
+	if suspicion >= 1.0:
+		alarmed = true
+		Audio.sfx("fail")
+		Game.say("You have been seen. Reach the terminal anyway.")
+		for f in _foes:
+			if is_instance_valid(f) and f.alive():
+				f.engage(world.player)
+		_send_guards(2, "crown")
+
+func _broken() -> int:
+	return world.studio.health.filter(func(h): return h <= 0.0).size()
+
+## Called for every bullet that strikes a transmitter.
+func hit_core(i: int, amount: float) -> void:
+	if step.get("type") != "destroy" or _busy:
+		return
+	if not world.studio.hit_core(i, amount):
+		return
+	Audio.sfx("chime")
+	if _broken() >= 3:
+		_advance()
+	else:
+		_send_guards(2, step.faction)
+
+static func door_of(room: String) -> Vector3:
+	return Studio.DOOR if room == "studio" else Vault.HATCH
 
 func _rename(n: NPC, text: String, col: Color) -> void:
 	for c in n.get_children():
@@ -522,7 +635,7 @@ func _remember_checkpoint() -> void:
 	var m := mission(Game.mission_active)
 	for i in mini(Game.mission_step, m.steps.size() - 1) + 1:
 		if m.steps[i].type == "enter":
-			Game.flags["retry"] = {"id": m.id, "step": i}
+			Game.flags["retry"] = {"id": m.id, "step": i, "room": m.steps[i].get("room", "vault")}
 
 func retry_info() -> Dictionary:
 	var r: Dictionary = Game.flags.get("retry", {})
@@ -536,6 +649,6 @@ func retry() -> bool:
 		return false
 	Game.mission_active = r.id
 	Game.mission_step = int(r.step)
-	Game.say("Mission: %s (from the hatch)" % mission(r.id).title)
+	Game.say("Mission: %s (retry)" % mission(r.id).title)
 	_enter_step()
 	return true
