@@ -167,6 +167,8 @@ static func district(id: String) -> Dictionary:
 static func region_name(x: float, z: float) -> String:
 	if x < -4300 and z < -4300:
 		return "Covenant Studio"  # see Studio.ORIGIN
+	if x < -4300 and absf(z) < 300:
+		return "Mantid Laboratory"  # see Lab.ORIGIN
 	if x < -4300 and z > 4300:
 		return "Martian Cistern"  # see Vault.ORIGIN, far off the map
 	var d := district_at(x, z)

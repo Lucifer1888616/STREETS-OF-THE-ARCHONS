@@ -1,4 +1,12 @@
-# Progress (version 0.20)
+# Progress (version 0.21)
+
+## New in 0.21: Chapter V, "Children of the Mantid"
+- Six missions (m26-m31): a timed gate run into Ironhaven, a defence, and the Mantid Laboratory.
+- Phantoms: harmless, shadowless figures that stutter and burst at a touch.
+- "Which is real" and a lamp memory sequence; boss that hides among its own doubles.
+- The Ashlands and Ironworks pass to the Brotherhood.
+- Not judged by a person: difficulty, or whether the shadow clue is easy enough to spot.
+
 
 ## New in 0.20: sitting and riding
 - Hands and feet are placed on the grips, steering wheel, pegs and pedals by solving each limb.
@@ -200,7 +208,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapters V-VIII (about 45 of the roughly 70 missions) and the multiple endings.
+- Chapters VI-VIII (about 39 of the roughly 70 missions) and the multiple endings.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.

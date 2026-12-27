@@ -54,6 +54,25 @@ func setup(w: Node, look: Dictionary, k: String, f := "") -> void:
 
 var _stuck := 0.0
 
+var phantom := false   # seen but not there: harmless, shadowless, gone at a touch
+var _flicker := 2.0
+
+func make_phantom() -> void:
+	phantom = true
+	damage = 0.0
+	health = 1.0
+	_flicker = randf_range(0.5, 4.0)
+	for mi in fig.skeleton.get_children():
+		if mi is MeshInstance3D:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Now and then a false thing stutters; a discerning eye catches it more often.
+func _stutter(delta: float) -> void:
+	_flicker -= delta
+	fig.visible = _flicker > 0.09 or _flicker < 0.0
+	if _flicker < 0.0:
+		_flicker = randf_range(2.0, 6.0) * (1.0 - clampf(Game.stats.get("discernment", 10.0), 0.0, 90.0) / 130.0)
+
 func name_tag(text: String, col := Color(1.0, 0.85, 0.35)) -> void:
 	label_name = text
 	var l := Label3D.new()
@@ -99,6 +118,8 @@ func hurt(amount: float, from: Node3D) -> void:
 func _physics_process(delta: float) -> void:
 	if world == null:
 		return
+	if phantom:
+		_stutter(delta)
 	cooldown = maxf(0.0, cooldown - delta)
 	var want := Vector3.ZERO
 	var mode := "walk"

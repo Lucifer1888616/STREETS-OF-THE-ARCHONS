@@ -46,3 +46,8 @@ The "Saturnian Covenant" of the design brief is written as the Violet Crown serv
 Machine Dominion (volume 1). The voice HERMENEUS is named for the Throne of interpretation and
 communication among the Seven Computational Thrones; speaking through a human broadcast is this
 game's invention, as are Delia Voss, the studio, the running orders and the transmitters.
+
+## Chapter V (game-original events)
+The Mantid Architects, their research collectives, memory reconstruction and manufactured
+experiential environments are from volume 1. The laboratory's Tutor, Ixa (a dissenting Architect),
+Teo and Juno Okafor's plea are inventions of this game.

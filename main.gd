@@ -19,6 +19,7 @@ var cutscene: Cutscene
 var street: StreetLife
 var vault: Vault
 var studio: Studio
+var lab: Lab
 var skids: SkidMarks
 var hand: Array = []   # blackjack: your cards
 var dealer: Array = []
@@ -54,6 +55,8 @@ func _ready() -> void:
 	add_child(vault)
 	studio = Studio.new()
 	add_child(studio)
+	lab = Lab.new()
+	add_child(lab)
 	skids = SkidMarks.new()
 	add_child(skids)
 	population = Population.new()
@@ -202,7 +205,7 @@ func load_slot(slot: int) -> void:
 	var active := Game.mission_active
 	Game.mission_active = ""
 	# a save made underground restarts the mission, so come back up first
-	_place_player(Missions.door_of("studio" if Studio.contains(Game.player_pos) else "vault") + Vector3(0, 0, 4) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
+	_place_player(Missions.door_of(Missions.room_of(Game.player_pos)) + Vector3(0, 0, 4) if Vault.contains(Game.player_pos) else Game.player_pos + Vector3(0, 0.3, 0))
 	if active != "":
 		missions.start(active)
 	_refresh_scrolls()
@@ -338,6 +341,12 @@ func damage(target: Node, amount: float, from: Node) -> void:
 		Game.health -= amount - soak
 		if Game.health <= 0.0:
 			_knocked_out()
+	elif target is NPC and target.phantom:
+		puff(target.global_position + Vector3(0, 1.2, 0))
+		target.state = "down"
+		target.visible = false
+		target.collision_layer = 0
+		target.queue_free()
 	elif target is NPC:
 		var was: bool = target.alive()
 		target.hurt(amount, from as Node3D)
@@ -768,7 +777,7 @@ func enter_room(room: String) -> void:
 	if player.vehicle != null:
 		exit_vehicle()
 	player.cam_yaw = 0.0
-	_place_player(Studio.at(Studio.ENTRY) if room == "studio" else Vault.at(Vault.ENTRY))
+	_place_player(Missions.room_at(room, Lab.ENTRY if room == "lab" else (Studio.ENTRY if room == "studio" else Vault.ENTRY)))
 	hud.fade_in()
 
 func leave_room(to: Vector3) -> void:
@@ -784,6 +793,12 @@ func _find_context() -> Array:
 	var flat := Vector2(pos.x, pos.z)
 	if not missions.retry_info().is_empty() and pos.distance_to(Missions.door_of(missions.retry_info().get("room", "vault"))) < 7.0 and player.vehicle == null:
 		return ["Go back down and try again", func(): missions.retry()]
+	var copy := missions.copy_near(pos)
+	if copy != null:
+		return ["Reach for them", func(): missions.reach_for(copy)]
+	var lamp := missions.lamp_near(pos)
+	if lamp >= 0:
+		return ["Touch the lamp", func(): missions.touch_lamp(lamp)]
 	var valve := missions.valve_near(pos)
 	if valve >= 0:
 		return ["Turn the wheel", func(): missions.turn_valve(valve)]
@@ -1250,7 +1265,7 @@ func _update_marker() -> void:
 		if not n.is_empty():
 			m = givers[n.giver].global_position
 	# in a boss fight the health bar is enough; the beacon would only hide the boss
-	marker_node.visible = m != null and not cutscene.active and missions.step.get("type") != "boss"
+	marker_node.visible = m != null and not cutscene.active and missions.step.get("type") not in ["boss", "lamps"]
 	if m != null:
 		marker_node.global_position = m + Vector3(0, 1.2, 0)
 		marker_node.rotation.y += 0.02

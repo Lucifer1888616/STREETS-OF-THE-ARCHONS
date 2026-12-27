@@ -75,6 +75,7 @@ func _ready() -> void:
 	await test_scenes()
 	await test_chapter_three()
 	await test_chapter_four()
+	await test_chapter_five()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2062,4 +2063,174 @@ func test_seating() -> void:
 	check(left.distance_to(car.rider.limb_end(0)) > 0.04, "hands turn with the wheel")
 	main.exit_vehicle()
 	car.queue_free()
+	await quiet()
+
+func _into_lab(hold_step: String) -> void:
+	if not Lab.contains(main.player.global_position):
+		await _goto(Lab.DOOR)
+	await frames(15)
+	check(Lab.contains(main.player.global_position) and main.missions.step.get("type") == hold_step, "inside the laboratory for the %s" % hold_step)
+
+func _stand(at: Vector3) -> void:
+	main.player.global_position = at + Vector3(0, 0.1, 1.4)
+	main.player.velocity = Vector3.ZERO
+	Game.health = Game.max_health()
+	await frames(3)
+
+func test_chapter_five() -> void:
+	print("chapter V")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	for m in Game.missions:
+		if int(m.chapter) < 5:
+			Game.missions_done.append(m.id)
+	Game.money = 1000
+	check(ms.next_available().id == "m26", "chapter V follows chapter IV")
+	# m26: the gate run
+	await _start("m26")
+	main._place_player(Vector3(-2496, 0.4, -2490))
+	await frames(20)
+	var bike: Vehicle = null
+	for v in main.population.cars:
+		if is_instance_valid(v) and v.spec.id == "locust_dirt_250" and v.has_meta("mission"):
+			bike = v
+	main.enter_vehicle(bike)
+	await frames(20)
+	check(ms.step.type == "gates" and ms.time_left > 100.0, "a timed run through five gates")
+	for i in 5:
+		bike.global_position = ms.marker + Vector3(0, 0.3, 0)
+		bike.velocity = Vector3.ZERO
+		bike.speed = 0.0
+		await frames(8)
+	await _finish_talk("m26")
+	main.exit_vehicle()
+	bike.queue_free()
+	await quiet()
+	# m27: the yard
+	await _start("m27")
+	await _goto(Lab.DOOR)
+	await frames(10)
+	await _clear_guards()
+	for wave in 3:
+		await _clear_guards()
+		await frames(5)
+	await _finish_talk("m27")
+	await quiet()
+	# m28: phantoms
+	await _start("m28")
+	await _into_lab("phantoms")
+	check(ms._foes.size() == 4 and ms.copies.size() == 6, "four are real, six are not")
+	var ghost: NPC = ms.copies[0]
+	var shadows := func(n: NPC) -> bool:
+		return n.fig.skeleton.get_children().any(func(c): return c is MeshInstance3D and c.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check(not shadows.call(ghost) and shadows.call(ms._foes[0]), "only the real ones cast shadows")
+	check(ms._foes.all(func(f): return Lab.has_shadow(f)) and not ms.copies.any(func(c): return Lab.has_shadow(c)), "and only they stand on a shadow, sun or no sun")
+	var wrong_room := []
+	for x in [-28.0, 0.0, 28.0]:
+		for z in [-28.0, 0.0, 28.0]:
+			if Missions.room_of(Lab.at(Vector3(x, 0.2, z))) != "lab" or Missions.room_of(Studio.at(Vector3(x, 0.2, z))) != "studio" or Missions.room_of(Vault.at(Vector3(x, 0.2, z))) != "vault":
+				wrong_room.append(Vector2(x, z))
+	check(wrong_room.is_empty(), "every corner of each interior knows which it is %s" % str(wrong_room))
+	var hp := Game.health
+	main.damage(p, ghost.damage, ghost)
+	check(Game.health == hp, "a phantom cannot hurt you")
+	var rounds := Game.rounds("smg")
+	main.damage(ghost, 5.0, p)
+	await frames(3)
+	check(not is_instance_valid(ghost) and ms.step.type == "phantoms", "and bursts at a touch")
+	await _clear_guards()
+	check(ms.step.type == "collect" and ms.copies.is_empty(), "with the real ones down, the rest are gone")
+	await _goto(ms.marker)
+	await frames(5)
+	await _goto(ms.marker)
+	await frames(10)
+	check(not Vault.contains(p.global_position), "back out among the tanks")
+	await _finish_talk("m28")
+	await quiet()
+	# m29: which is real
+	await _start("m29")
+	await _into_lab("discern")
+	check(ms.copies.size() == 4 and shadows.call(ms.real_copy) and ms.copies.filter(func(c): return not shadows.call(c)).size() == 3, "four Teos, one with a shadow")
+	var wrong: NPC = ms.copies.filter(func(c): return c != ms.real_copy)[0]
+	await _stand(wrong.global_position)
+	hp = Game.health
+	main.interact()
+	await frames(5)
+	check(Game.health < hp and ms.round_no == 0, "the wrong one costs you")
+	for i in 3:
+		await _stand(ms.real_copy.global_position)
+		check(main._find_context()[0] == "Reach for them", "you can reach for round %d" % (i + 1))
+		main.interact()
+		await frames(5)
+	check(ms.step.type == "escort" and ms.escortee.state == "idle" and ms.copies.is_empty(), "the true one is found and waits")
+	await _stand(ms.escortee.global_position)
+	await frames(10)
+	p.global_position = Lab.at(Vector3(0, 0.3, 25))
+	for i in 1500:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "escort":
+			break
+	await _finish_talk("m29")
+	await quiet()
+	# m30: the lamps
+	await _start("m30")
+	await _into_lab("lamps")
+	check(ms.sequence.size() == 3 and ms.showing() and ms.lamp_near(Lab.at(Lab.LAMPS[0])) < 0, "three lamps are shown first")
+	await frames(200)
+	check(ms.showing() and ms._show_t > 2.8, "but not until you are close enough to see them")
+	p.global_position = Lab.at(Vector3(0, 0.3, 0))
+	p.velocity = Vector3.ZERO
+	var seen: Array = []
+	for i in 250:
+		await frames(1)
+		for l in Lab.LAMPS.size():
+			if main.lab.is_lit(l) and (seen.is_empty() or seen[-1] != l):
+				seen.append(l)
+		if not ms.showing():
+			break
+	check(seen == ms.sequence, "in the order you must repeat %s %s" % [str(seen), str(ms.sequence)])
+	var miss: int = (ms.sequence[0] + 1) % 5
+	await _stand(Lab.at(Lab.LAMPS[miss]))
+	main.interact()
+	await frames(3)
+	check(ms.showing() and ms.round_no == 0, "a mistake replays it")
+	for r in 3:
+		while ms.showing():
+			await frames(5)
+		for l in ms.sequence.duplicate():
+			await _stand(Lab.at(Lab.LAMPS[l]))
+			main.interact()
+			await frames(3)
+	await skip_dialogue()
+	await frames(5)
+	check(ms.step.get("type") == "goto", "all three rounds remembered")
+	await _goto(ms.marker)
+	await _finish_talk("m30")
+	await quiet()
+	# m31: the Tutor
+	await _start("m31")
+	await _into_lab("boss")
+	check(ms.boss != null and ms.boss.label_name == "The Tutor" and ms.copies.size() == 3, "the Tutor stands among three doubles")
+	check(shadows.call(ms.boss) and ms.copies.all(func(c): return not shadows.call(c)), "and only it casts a shadow")
+	var at := ms.boss.global_position
+	ms.boss.hurt(260.0, p)
+	await frames(8)
+	check(ms.copies.size() == 3 and flat(at, ms.boss.global_position) > 2.0, "hurt, it divides and changes places")
+	await _clear_guards()
+	await frames(5)
+	await skip_dialogue()
+	await frames(5)
+	check(main.menus.current == "choice" and ms.copies.is_empty(), "the doubles die with it, and the choice is yours")
+	main.menus.close()
+	ms._chosen(0)
+	await frames(3)
+	await skip_dialogue()
+	await frames(3)
+	await _goto(ms.marker)
+	await frames(10)
+	await _finish_talk("m31")
+	check(Game.missions_done.size() == 31 and main.hud.banner_title == "CHAPTER V COMPLETE", "Chapter V finished")
+	check(Game.territories.ashlands.owner == "brotherhood", "and the Ashlands change hands")
 	await quiet()

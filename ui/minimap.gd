@@ -57,7 +57,7 @@ func _draw() -> void:
 		if not full:
 			_draw_vault(p3)
 			return
-		p3 = Missions.door_of("studio" if Studio.contains(p3) else "vault")  # the big map shows the way in
+		p3 = Missions.door_of(Missions.room_of(p3))  # the big map shows the way in
 	var me := Vector2(p3.x, p3.z)
 	var centre := pan if full else me
 	var rot: float = 0.0 if full else world.player.cam_yaw
@@ -177,15 +177,16 @@ func _draw() -> void:
 ## Floor plan of an interior: walls, cover, foes, the goal and the way out.
 func _draw_vault(p3: Vector3) -> void:
 	var studio := Studio.contains(p3)
-	var origin: Vector3 = Studio.ORIGIN if studio else Vault.ORIGIN
-	var half: float = Studio.HALF if studio else Vault.HALF
+	var lab := Lab.contains(p3)
+	var origin: Vector3 = Studio.ORIGIN if studio else (Lab.ORIGIN if lab else Vault.ORIGIN)
+	var half: float = Studio.HALF if studio else (Lab.HALF if lab else Vault.HALF)
 	var rot: float = world.player.cam_yaw
 	var k := size.x * 0.5 / (half * 1.45)
 	var T := func(x: float, z: float) -> Vector2: return size * 0.5 + Vector2(x, z).rotated(rot) * k
 	var box := func(x: float, z: float, hx: float, hz: float) -> PackedVector2Array:
 		return PackedVector2Array([T.call(x - hx, z - hz), T.call(x + hx, z - hz), T.call(x + hx, z + hz), T.call(x - hx, z + hz)])
 	draw_circle(size * 0.5, size.x * 0.5, Color(0.08, 0.05, 0.14, 0.94))
-	draw_colored_polygon(box.call(0.0, 0.0, half, half), Color(0.2, 0.14, 0.34) if studio else Color(0.3, 0.14, 0.24))
+	draw_colored_polygon(box.call(0.0, 0.0, half, half), Color(0.2, 0.14, 0.34) if studio else (Color(0.14, 0.26, 0.18) if lab else Color(0.3, 0.14, 0.24)))
 	var ms: Missions = world.missions
 	if studio:
 		for s in Studio.SCREENS:
@@ -194,6 +195,13 @@ func _draw_vault(p3: Vector3) -> void:
 			for i in 3:
 				var c: Vector3 = Studio.CORES[i]
 				draw_circle(T.call(c.x, c.z), 6.0, Color(0.35, 0.9, 0.5) if world.studio.health[i] <= 0.0 else Color(0.95, 0.3, 1.0))
+	elif lab:
+		for t in Lab.TANKS:
+			draw_circle(T.call(t[0], t[1]), 4.0, Color(0.4, 0.8, 0.5))
+		if ms.step.get("type") == "lamps":
+			for i in Lab.LAMPS.size():
+				var l: Vector3 = Lab.LAMPS[i]
+				draw_circle(T.call(l.x, l.z), 5.0, Lab.LAMP_COLOURS[i] if world.lab.is_lit(i) else Lab.LAMP_COLOURS[i].darkened(0.5))
 	else:
 		for x in Vault.PILLARS_X:
 			for z in Vault.PILLARS_Z:

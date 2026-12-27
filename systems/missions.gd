@@ -22,9 +22,25 @@ var valves_done: Array = []
 var suspicion := 0.0      # 0 to 1 while sneaking
 var alarmed := false
 var _summoned := false
+var copies: Array = []     # discern: identical figures, one of them real
+var real_copy: NPC
+var round_no := 0
+var sequence: Array = []   # lamps: the order to repeat
+var entered := 0
+var _show_t := 0.0
+var _swaps := 0
 
 static func indoors(s: Dictionary) -> bool:
-	return s.has("vault") or s.has("studio")
+	return s.has("vault") or s.has("studio") or s.has("lab")
+
+## Which interior a point is in, or "" above ground.
+static func room_of(p: Vector3) -> String:
+	if not Vault.contains(p):
+		return ""
+	return "studio" if Studio.contains(p) else ("lab" if Lab.contains(p) else "vault")
+
+static func room_at(room: String, local: Vector3) -> Vector3:
+	return Studio.at(local) if room == "studio" else (Lab.at(local) if room == "lab" else Vault.at(local))
 
 func mission(id: String) -> Dictionary:
 	for m in Game.missions:
@@ -42,8 +58,9 @@ func pos_of(s: Dictionary) -> Vector3:
 	var p := Vector2.ZERO
 	if s.has("vault"):
 		return Vault.at(Vector3(s.vault[0], s.vault[1], s.vault[2]))
-	if s.has("studio"):
-		return Studio.at(Vector3(s.studio[0], s.studio[1], s.studio[2]))
+	for room in ["studio", "lab"]:
+		if s.has(room):
+			return room_at(room, Vector3(s[room][0], s[room][1], s[room][2]))
 	if s.has("at"):
 		p = MapData.place(s.at).pos
 	elif s.has("pos"):
@@ -65,7 +82,7 @@ func start(id: String) -> bool:
 func objective() -> String:
 	if Game.mission_active == "":
 		if not retry_info().is_empty():
-			return "Retry at the door of the studio, Black Cube Plaza" if retry_info().get("room") == "studio" else "Retry from the hatch at the Serpent Refinery, Redwater"
+			return {"studio": "Retry at the door of the studio, Black Cube Plaza", "lab": "Retry at the door of the Mantid Laboratory, Ironhaven"}.get(retry_info().get("room"), "Retry from the hatch at the Serpent Refinery, Redwater")
 		var n := next_available()
 		return "" if n.is_empty() else "Next: %s (%s)" % [n.title, MapData.place(n.start).name]
 	var text: String = step.get("text", "")
@@ -76,6 +93,9 @@ func objective() -> String:
 		"activate": text += "  %d/3  %ds" % [valves_done.size(), int(ceilf(time_left))]
 		"sneak": text += "  (ALARM)" if alarmed else ""
 		"destroy": text += "  %d/3" % _broken()
+		"gates": text += "  gate %d/%d" % [round_no + 1, step.points.size()]
+		"discern": text += "  %d/%d" % [round_no, int(step.rounds)]
+		"lamps": text += "  round %d/%d%s" % [round_no + 1, step.rounds.size(), "  watch" if _show_t > 0.0 else "  %d/%d" % [entered, sequence.size()]]
 	if step.has("timer"):
 		text += "  %ds" % int(ceilf(time_left))
 	return text
@@ -92,6 +112,14 @@ func _clear_step() -> void:
 		if is_instance_valid(f):
 			f.mission_tag = ""  # leftovers despawn like anyone else
 	_foes.clear()
+	for c in copies:
+		if is_instance_valid(c):
+			c.queue_free()
+	copies.clear()
+	real_copy = null
+	if world != null and world.get("lab") != null:
+		for i in Lab.LAMPS.size():
+			world.lab.light(i, false)
 	marker = null
 
 func _enter_step() -> void:
@@ -110,6 +138,8 @@ func _enter_step() -> void:
 	suspicion = 0.0
 	alarmed = false
 	_summoned = false
+	_swaps = 0
+	round_no = 0
 	match step.type:
 		"paint":
 			_base = Game.flags.get("sigils", []).size()
@@ -135,7 +165,7 @@ func _enter_step() -> void:
 		"enter":
 			if step.get("room", "vault") == "studio":
 				world.studio.reset_cores()
-			else:
+			elif step.get("room", "vault") == "vault":
 				world.vault.set_gate(false)
 				world.vault.set_water(0.0)
 			world.enter_room(step.get("room", "vault"))
@@ -147,13 +177,13 @@ func _enter_step() -> void:
 			valves_done.clear()
 			marker = Vault.at(Vault.VALVES[0])
 		"escort":
-			if step.has("vault") or not step.has("studio"):
+			if step.has("vault"):
 				world.vault.set_gate(true)
 			marker = pos_of(step)
 			if escortee == null or not is_instance_valid(escortee):
 				var start := Vault.at(Vault.CELL)
 				if step.has("from"):
-					start = Studio.at(Vector3(step.from[0], step.from[1], step.from[2]))
+					start = room_at("lab" if step.has("lab") else "studio", Vector3(step.from[0], step.from[1], step.from[2]))
 				escortee = world.population.spawn_npc(start, "gang", "brotherhood")
 				escortee.fig.dress(step.look)
 				_rename(escortee, step.who, Color(0.4, 0.95, 1.0))
@@ -181,6 +211,9 @@ func _enter_step() -> void:
 			boss.engage(world.player)
 			_foes.append(boss)
 			marker = boss.global_position
+			if step.has("doubles"):
+				Lab.contact_shadow(boss)
+				_make_doubles()
 		"talk":
 			_busy = true
 			Game.dialogue_requested.emit(step.lines, _advance)
@@ -243,6 +276,30 @@ func _enter_step() -> void:
 				_foes.append(n)
 		"destroy":
 			marker = pos_of(step)
+		"gates":
+			marker = pos_of({"pos": step.points[0]})
+		"phantoms":
+			marker = pos_of(step)
+			var total := int(step.real) + int(step.get("false"))
+			var order := range(total)
+			order.shuffle()
+			for i in total:
+				var a: float = order[i] * TAU / total
+				var n: NPC = world.population.spawn_npc(pos_of(step) + Vector3(cos(a) * 11.0, 0.1, sin(a) * 7.0), "gang", step.faction)
+				n.mission_tag = "mission"
+				n.state = "idle"
+				n.armed = i % 3 == 0
+				n.weapon = "pistol"
+				if i < int(step.real):
+					Lab.contact_shadow(n)
+					_foes.append(n)
+				else:
+					n.make_phantom()
+					copies.append(n)
+		"discern":
+			_shuffle_copies()
+		"lamps":
+			_new_sequence()
 		_:
 			push_error("Unknown mission step " + step.type)
 
@@ -273,6 +330,9 @@ func _complete(m: Dictionary) -> void:
 	_dismiss_escort()
 	if m.id == "m19":
 		Game.set_turf("redwater", "brotherhood")
+	if m.id == "m31":
+		Game.set_turf("ashlands", "brotherhood")
+		Game.set_turf("ironworks", "brotherhood")
 	if m.id == "m25":
 		Game.set_turf("violet_strip", "brotherhood")
 		Game.set_turf("black_cube_plaza", "brotherhood")
@@ -288,8 +348,8 @@ func _complete(m: Dictionary) -> void:
 	Game.story_event.emit(m.id)
 	var following := next_available()
 	if following.is_empty() or int(following.chapter) != int(m.chapter):
-		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown"}
-		var numeral: String = ["", "I", "II", "III", "IV"][int(m.chapter)]
+		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid"}
+		var numeral: String = ["", "I", "II", "III", "IV", "V"][int(m.chapter)]
 		world.hud.banner("CHAPTER %s COMPLETE" % numeral, names[int(m.chapter)], Color(0.5, 1.0, 0.65), 6.0)
 		if following.is_empty():
 			Game.say("The later chapters are not built yet; the city stays open.")
@@ -302,8 +362,9 @@ func fail(reason: String) -> void:
 	_release_quarry()
 	_dismiss_escort()
 	world.vault.set_water(0.0)
-	if Vault.contains(world.player.global_position):
-		world.leave_room(door_of("studio" if Studio.contains(world.player.global_position) else "vault") + Vector3(0, 0, 4))
+	var inside := room_of(world.player.global_position)
+	if inside != "":
+		world.leave_room(door_of(inside) + Vector3(0, 0, 4))
 	for n in disciples:
 		if is_instance_valid(n) and n.kind != "ally":
 			n.queue_free()
@@ -501,11 +562,36 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 				if not valves_done.has(i):
 					marker = Vault.at(Vault.VALVES[i])
 					break
+		"gates":
+			if flat_distance(pos, marker) < 12.0:
+				Audio.sfx("chime")
+				round_no += 1
+				if round_no >= step.points.size():
+					_advance()
+				else:
+					marker = pos_of({"pos": step.points[round_no]})
+		"phantoms":
+			var standing := 0
+			for f in _foes:
+				if is_instance_valid(f) and f.alive():
+					standing += 1
+					if f.state == "idle" and f.global_position.distance_to(pos) < 18.0:
+						f.engage(world.player)
+			for c in copies:
+				if is_instance_valid(c) and c.alive() and c.state == "idle" and c.global_position.distance_to(pos) < 18.0:
+					c.engage(world.player)
+			if standing == 0:
+				_advance()
+		"lamps":
+			_play_sequence(delta)
 		"boss":
 			if boss == null or not is_instance_valid(boss) or not boss.alive():
 				_advance()
 			else:
 				marker = boss.global_position
+				if step.has("doubles") and _swaps < 2 and boss.health < boss.full * (0.66 - _swaps * 0.33):
+					_swaps += 1
+					_trade_places()
 				if not _summoned and step.has("guards") and boss.health < boss.full * 0.5:
 					_summoned = true
 					Game.say("Security!")
@@ -565,10 +651,10 @@ func _dismiss_escort() -> void:
 
 ## Guards arrive at the door end of whichever room you are in.
 func _send_guards(count: int, faction: String) -> void:
-	var studio := Studio.contains(world.player.global_position)
+	var room := room_of(world.player.global_position)
 	for i in count:
 		var local := Vector3((i - (count - 1) * 0.5) * 7.0, 0.3, 17.0)
-		var n: NPC = world.population.spawn_npc(Studio.at(local) if studio else Vault.at(local), "gang", faction)
+		var n: NPC = world.population.spawn_npc(room_at(room, local), "gang", faction)
 		n.mission_tag = "mission"
 		n.health = 40.0
 		n.armed = i % 2 == 1
@@ -622,7 +708,7 @@ func hit_core(i: int, amount: float) -> void:
 		_send_guards(2, step.faction)
 
 static func door_of(room: String) -> Vector3:
-	return Studio.DOOR if room == "studio" else Vault.HATCH
+	return Studio.DOOR if room == "studio" else (Lab.DOOR if room == "lab" else Vault.HATCH)
 
 func _rename(n: NPC, text: String, col: Color) -> void:
 	for c in n.get_children():
@@ -652,3 +738,144 @@ func retry() -> bool:
 	Game.say("Mission: %s (retry)" % mission(r.id).title)
 	_enter_step()
 	return true
+
+static func flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+# ---- which one is real ----
+
+func _shuffle_copies() -> void:
+	for c in copies:
+		if is_instance_valid(c):
+			c.queue_free()
+	copies.clear()
+	var truth := randi() % Lab.COPIES.size()
+	for i in Lab.COPIES.size():
+		var n: NPC = world.population.spawn_npc(Lab.at(Lab.COPIES[i]), "civilian")
+		n.kind = "story"
+		n.state = "idle"
+		n.mission_tag = "copy"
+		n.fig.dress(step.look)
+		_rename(n, step.who, Color(1.0, 0.8, 0.3))
+		n.rotation.y = PI
+		if i == truth:
+			real_copy = n
+			Lab.contact_shadow(n)
+		else:
+			n.make_phantom()
+		copies.append(n)
+	marker = null
+
+func copy_near(p: Vector3) -> NPC:
+	if step.get("type") != "discern":
+		return null
+	for c in copies:
+		if is_instance_valid(c) and p.distance_to(c.global_position) < 2.6:
+			return c
+	return null
+
+func reach_for(n: NPC) -> void:
+	if n != real_copy:
+		world.puff(n.global_position + Vector3(0, 1.2, 0))
+		world.damage(world.player, 12.0, null)
+		Audio.sfx("fail")
+		Game.say("Your hand goes through. They have all moved.")
+		_shuffle_copies()
+		return
+	round_no += 1
+	Audio.sfx("chime")
+	Game.train("discernment", 3.0)
+	if round_no >= int(step.rounds):
+		_advance()
+	else:
+		Game.say("Warm. Then the room folds, and there are four again.")
+		_shuffle_copies()
+
+# ---- the order of lamps ----
+
+func _new_sequence() -> void:
+	sequence.clear()
+	for i in int(step.rounds[round_no]):
+		var pick := randi() % Lab.LAMPS.size()
+		while not sequence.is_empty() and pick == sequence[-1]:
+			pick = randi() % Lab.LAMPS.size()
+		sequence.append(pick)
+	_replay()
+	marker = Lab.at(Vector3(0, 0.2, -11))
+
+func _replay() -> void:
+	entered = 0
+	_show_t = 0.8 + sequence.size() * 0.7
+
+func _play_sequence(delta: float) -> void:
+	if _show_t <= 0.0:
+		return
+	if flat_distance(world.player.global_position, marker) > 17.0:  # wait until you can see them
+		_show_t = 0.8 + sequence.size() * 0.7
+		return
+	_show_t = maxf(0.0, _show_t - delta)
+	var clock: float = 0.8 + sequence.size() * 0.7 - _show_t - 0.8
+	var which := int(floor(clock / 0.7))
+	for i in Lab.LAMPS.size():
+		world.lab.light(i, clock >= 0.0 and which < sequence.size() and sequence[which] == i and fmod(clock, 0.7) < 0.5)
+
+func showing() -> bool:
+	return _show_t > 0.0
+
+func lamp_near(p: Vector3) -> int:
+	if step.get("type") != "lamps" or showing():
+		return -1
+	for i in Lab.LAMPS.size():
+		if p.distance_to(Lab.at(Lab.LAMPS[i])) < 2.6:
+			return i
+	return -1
+
+func touch_lamp(i: int) -> void:
+	if step.get("type") != "lamps" or showing():
+		return
+	if sequence[entered] != i:
+		Audio.sfx("fail")
+		Game.say("That is not how it happened. Watch again.")
+		_replay()
+		return
+	world.lab.light(i, true)
+	get_tree().create_timer(0.35).timeout.connect(func(): if world.lab != null: world.lab.light(i, false))
+	Audio.sfx("chime", -6.0)
+	entered += 1
+	if entered < sequence.size():
+		return
+	round_no += 1
+	if round_no >= step.rounds.size():
+		round_no = step.rounds.size() - 1
+		_advance()
+	else:
+		Game.say("A little of it comes back.")
+		_new_sequence()
+
+# ---- the Tutor's doubles ----
+
+func _make_doubles() -> void:
+	for c in copies:
+		if is_instance_valid(c):
+			c.queue_free()
+	copies.clear()
+	for i in int(step.doubles):
+		var x := (i - 1) * 11.0 + 5.5
+		var n: NPC = world.population.spawn_npc(pos_of(step) + Vector3(x, 0.1, randf_range(-3.0, 3.0)), "gang", step.faction)
+		n.mission_tag = "mission"
+		n.fig.dress(step.look)
+		_rename(n, step.name, Color(1.0, 0.4, 0.35))
+		n.armed = true
+		n.weapon = "smg"
+		n.make_phantom()
+		n.engage(world.player)
+		copies.append(n)
+
+## Hurt enough, it hides among fresh copies of itself.
+func _trade_places() -> void:
+	_make_doubles()
+	var other: NPC = copies[randi() % copies.size()]
+	var keep := boss.global_position
+	boss.global_position = other.global_position
+	other.global_position = keep
+	Game.say("It divides again.")
