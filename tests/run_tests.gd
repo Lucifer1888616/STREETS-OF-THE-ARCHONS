@@ -76,6 +76,7 @@ func _ready() -> void:
 	await test_chapter_three()
 	await test_chapter_four()
 	await test_movement()
+	await test_driving_feel()
 	await test_looks()
 	test_bodies()
 	print("\n%d passed, %d failed" % [passes, fails])
@@ -1882,4 +1883,100 @@ func test_movement() -> void:
 	await frames(40)
 	check(p.fig.position.length() < 0.01, "and end up standing by the door")
 	car.queue_free()
+	await quiet()
+
+func _ride(id: String, at: Vector3) -> Vehicle:
+	var v: Vehicle = await _car(id, at)
+	main.enter_vehicle(v)
+	await frames(30)
+	return v
+
+func test_driving_feel() -> void:
+	print("driving feel")
+	main.new_game()
+	await quiet()
+	var p: Player = main.player
+	var road := Vector3(-1056, 0.4, 3120)
+	main._place_player(road + Vector3(-4, 0, 0))
+	await frames(20)
+	var car: Vehicle = await _ride("harbor_saloon", road)
+	car.rotation.y = 0.0
+	Input.action_press("move_forward")
+	await frames(20)
+	var squat := car.body_root.rotation.x
+	check(squat > 0.015, "the nose lifts as you pull away (%.3f)" % squat)
+	await frames(70)
+	Input.action_release("move_forward")
+	Input.action_press("move_back")
+	await frames(12)
+	check(car.body_root.rotation.x < -0.015, "and dips as you brake")
+	Input.action_release("move_back")
+	Input.action_press("move_forward")
+	await frames(60)
+	var laid: int = main.skids.count
+	Input.action_press("move_left")
+	Input.action_press("jump")
+	await frames(20)
+	check(car.body_root.rotation.z < -0.02, "the body rolls out of a corner")
+	await frames(20)
+	check(main.skids.count > laid + 3 and car.tyre_smoke != null, "a handbrake turn leaves marks and smoke (%d strips)" % (main.skids.count - laid))
+	Input.action_release("jump")
+	Input.action_release("move_left")
+	Input.action_release("move_forward")
+	# burnout and doughnut
+	car.global_position = road
+	car.speed = 0.0
+	car.velocity = Vector3.ZERO
+	car.rotation.y = 0.0
+	await frames(60)
+	Input.action_press("jump")
+	Input.action_press("move_forward")
+	await frames(5)
+	var from := car.global_position
+	Input.action_press("move_left")
+	await frames(50)
+	check(car.burnout and flat(from, car.global_position) < 1.0 and car.tyre_smoke.emitting, "brake and throttle spin the wheels on the spot")
+	check(absf(angle_difference(0.0, car.rotation.y)) > 1.0, "and steering swings it round")
+	Input.action_release("move_left")
+	Input.action_release("jump")
+	await frames(3)
+	check(car.speed > 5.0, "let go of the brake and it launches")
+	Input.action_release("move_forward")
+	main.exit_vehicle()
+	car.queue_free()
+	await frames(20)
+	# bikes
+	main._place_player(road + Vector3(-4, 0, 0))
+	await frames(10)
+	var bike: Vehicle = await _ride("ankh_650", road)
+	bike.rotation.y = 0.0
+	Game.money = 100
+	Input.action_press("move_forward")
+	await frames(60)
+	Input.action_press("crouch")
+	await frames(150)
+	var front: Node3D = bike.wheels[0].get_parent()
+	check(bike.wheelie > 0.5 and front.position.y > front.get_meta("rest").y + 0.4, "crouch pulls a wheelie")
+	Input.action_release("crouch")
+	Input.action_release("move_forward")
+	await frames(60)
+	check(bike.wheelie < 0.05 and Game.money > 100, "a long one pays")
+	bike.speed = 25.0
+	var hp := Game.health
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(8, 4, 1)
+	shape.shape = box
+	wall.add_child(shape)
+	main.add_child(wall)
+	wall.global_position = bike.global_position + Vector3(0, 1.5, -8)
+	bike.rotation.y = 0.0
+	Input.action_press("move_forward")
+	await frames(60)
+	Input.action_release("move_forward")
+	check(p.vehicle == null and Game.health < hp, "hit a wall on a bike and you come off it")
+	wall.queue_free()
+	bike.queue_free()
+	Game.health = Game.max_health()
 	await quiet()

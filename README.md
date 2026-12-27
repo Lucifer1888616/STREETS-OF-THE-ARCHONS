@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A cel-shaded, retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.18: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.19: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -49,6 +49,10 @@ Keys can be remapped in Settings. Controller input is mapped but has not been tr
 
 ## Reading the world
 The sky is tinted with the colour of the gang that holds the ground you stand on.
+
+**Driving:** handbrake in a turn to slide. Hold brake and accelerate from a stop to spin the
+wheels, and steer for doughnuts. On a motorcycle, hold Crouch while accelerating for a wheelie
+(long ones pay), and mind walls: a hard knock throws you off. In the air, accelerate or brake tilts you.
 
 **Climbing:** jump at a wall or ledge while holding forward to catch it and pull yourself up.
 

@@ -19,6 +19,7 @@ var cutscene: Cutscene
 var street: StreetLife
 var vault: Vault
 var studio: Studio
+var skids: SkidMarks
 var hand: Array = []   # blackjack: your cards
 var dealer: Array = []
 var hud: Hud
@@ -53,6 +54,8 @@ func _ready() -> void:
 	add_child(vault)
 	studio = Studio.new()
 	add_child(studio)
+	skids = SkidMarks.new()
+	add_child(skids)
 	population = Population.new()
 	population.world = self
 	add_child(population)
@@ -600,6 +603,19 @@ func exit_vehicle() -> void:
 		player.start_roll(-v.global_transform.basis.z)
 		damage(player, (bail - 10.0) * 1.2, null)
 	Audio.set_radio_on(false)
+
+## A hard enough knock puts a rider over the handlebars.
+func throw_rider(v: Vehicle, impact: float) -> void:
+	if player.vehicle != v or v.wrecked:
+		return
+	var fwd := -v.global_transform.basis.z
+	v.speed = 0.0
+	exit_vehicle()
+	player._out_t = 0.0
+	player.fig.position = Vector3.ZERO
+	player.start_roll(fwd)
+	player.shake = 0.7
+	damage(player, (impact - 9.0) * 1.6, null)
 
 ## Jumping out of an aircraft: the parachute is under the seat. Space opens it.
 func _bail_from_air(v: Vehicle) -> void:

@@ -1,4 +1,11 @@
-# Progress (version 0.18)
+# Progress (version 0.19)
+
+## New in 0.19: driving
+- Cars squat, dive, roll, bounce on landing and tilt with the ground.
+- Tyre smoke and skid marks; burnouts, launch and doughnuts.
+- Bikes: paid wheelies, stoppies, leaning rider, thrown off in hard crashes. Mid-air tilt.
+- The tilt and weight are visual; collision shapes stay level. Grass grips like road.
+
 
 ## New in 0.18: movement
 - Walk (Alt), jog and sprint with momentum; sprints turn in arcs and reversals plant and turn.

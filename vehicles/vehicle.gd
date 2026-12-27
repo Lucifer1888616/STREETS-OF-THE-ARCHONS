@@ -31,6 +31,19 @@ var _climb := 0.0
 var _was_grounded := true
 var _skid_t := 0.0
 var seat := Vector3(0, 0.25, 0.1)  # where the driver sits
+var wheelie := 0.0         # nose up (or, braking, tail up) on two wheels
+var wheelie_m := 0.0
+var burnout := false
+var tyre_smoke: CPUParticles3D
+var _rider_rest := Vector3.ZERO
+var _slope := Vector2.ZERO  # pitch and roll of the ground underneath
+var _air_pitch := 0.0
+var _sus := 0.0             # suspension travel and its speed
+var _sus_v := 0.0
+var _accel := 0.0
+var _last_speed := 0.0
+var _fall_v := 0.0
+var _last_marks: Array = []
 var smoke: CPUParticles3D
 var wrecked := false
 var ambient := false      # spawned by traffic/parking, may be despawned
@@ -135,6 +148,7 @@ func _model() -> void:
 ## Wheels live on their own joints so that the front pair can steer and all can spin.
 func add_wheel(pos: Vector3, r: float, width: float, style: String) -> void:
 	var j := Humanoid.joint(self, pos)
+	j.set_meta("rest", pos)
 	var spin := Humanoid.joint(j, Vector3.ZERO)
 	var mi := MeshInstance3D.new()
 	mi.mesh = VehicleMesh.wheel(r, width, style)
@@ -203,6 +217,7 @@ func set_rider(on: bool) -> void:
 			rider.position = Vector3(-spec.w * 0.22, 0.05, spec.l * 0.08)
 		elif cls() == "bike":
 			rider.position = Vector3(0, 0.25, 0.1)
+		_rider_rest = rider.position
 		rider.animate(0.0, 0.0, "ride" if cls() == "bike" else ("sit" if spec.shape == "open" else "drive"))
 	elif not on and rider != null:
 		rider.queue_free()
@@ -342,8 +357,29 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 					hurt(delta * 25.0)
 			elif spec.shape == "hover" and wet and p.y < MapData.WATER_Y + 0.2:
 				velocity.y = (MapData.WATER_Y + 0.3 - p.y) * 5.0
+	var land := driver == "player" and kind in ["car", "bike"]
+	var was_burning := burnout
+	burnout = land and brake and throttle > 0.5 and absf(speed) < 3.0 and is_on_floor()
+	if burnout:  # wheels spin, car stays; steering swings it round in its own length
+		speed = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		rotation.y += turn * delta * 2.3
+	elif was_burning and not brake and throttle > 0.5:
+		speed = minf(top, 7.0)
+	_two_wheels(delta, throttle, brake, land and kind == "bike")
+	if land and not is_on_floor():  # tilt in the air
+		_air_pitch = clampf(_air_pitch - throttle * delta * 1.3, -0.9, 0.9)
+	else:
+		_air_pitch = move_toward(_air_pitch, 0.0, delta * 5.0)
 	var heading := Vector3(velocity.x, 0, velocity.z)
+	var fall := velocity.y
+	var was_air := not is_on_floor()
 	move_and_slide()
+	if was_air and is_on_floor() and fall < -3.0:
+		_sus_v = maxf(-2.6, fall * 0.22)
+	if kind in ["car", "bike"]:
+		_tyres(delta, brake, fwd)
 	# impact is the speed driven straight into whatever was hit
 	var impact := 0.0
 	for i in get_slide_collision_count():
@@ -358,6 +394,8 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 		Audio.sfx("crash", -4.0)
 		if driver == "player":
 			world.crashed(self, impact)
+			if kind == "bike" and impact > 11.0:
+				world.call_deferred("throw_rider", self, impact)
 		for i in get_slide_collision_count():
 			var other := get_slide_collision(i).get_collider()
 			if other is Vehicle:
@@ -376,6 +414,105 @@ func drive(delta: float, throttle: float, turn: float, brake: bool, up: float) -
 		if kind in ["car", "bike"]:
 			world.run_over(self)
 
+## Crouch lifts the front of a bike; hard braking lifts the back.
+func _two_wheels(delta: float, throttle: float, brake: bool, bike: bool) -> void:
+	var up := bike and throttle > 0.0 and speed > 3.0 and is_on_floor() and Input.is_action_pressed("crouch")
+	if up:
+		wheelie = move_toward(wheelie, 0.6, delta * 1.5)
+		wheelie_m += speed * delta
+		return
+	if wheelie_m > 25.0:
+		var reward := int(wheelie_m / 5.0)
+		Game.money += reward
+		Game.say("Wheelie: %d m  +$%d" % [int(wheelie_m), reward])
+	wheelie_m = 0.0
+	var stoppie := bike and brake and speed > 12.0 and is_on_floor()
+	wheelie = move_toward(wheelie, -0.32 if stoppie else 0.0, delta * 2.2)
+
+## Smoke from the back tyres and marks on the road when they are not rolling cleanly.
+func _tyres(delta: float, brake: bool, fwd: Vector3) -> void:
+	var flat := Vector2(velocity.x, velocity.z)
+	var sideways := flat.length() > 8.0 and absf(flat.normalized().dot(Vector2(fwd.x, fwd.z))) < 0.94
+	var locked := brake and flat.length() > 9.0
+	var on := driver == "player" and is_on_floor() and (burnout or sideways or locked)
+	if on and tyre_smoke == null:
+		tyre_smoke = CPUParticles3D.new()
+		tyre_smoke.amount = 24
+		tyre_smoke.lifetime = 0.9
+		tyre_smoke.local_coords = false
+		tyre_smoke.direction = Vector3.UP
+		tyre_smoke.spread = 40.0
+		tyre_smoke.initial_velocity_min = 0.5
+		tyre_smoke.initial_velocity_max = 1.8
+		tyre_smoke.gravity = Vector3(0, 0.6, 0)
+		tyre_smoke.scale_amount_min = 0.6
+		tyre_smoke.scale_amount_max = 1.6
+		tyre_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		tyre_smoke.emission_box_extents = Vector3(spec.w * 0.45, 0.05, 0.2)
+		var puff := SphereMesh.new()
+		puff.radius = 0.24
+		puff.height = 0.48
+		puff.radial_segments = 7
+		puff.rings = 3
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.86, 0.86, 0.9, 0.35)
+		puff.material = m
+		tyre_smoke.mesh = puff
+		tyre_smoke.position = Vector3(0, 0.25, spec.l * 0.36)
+		add_child(tyre_smoke)
+	if tyre_smoke != null:
+		tyre_smoke.emitting = on
+	if not on:
+		_last_marks.clear()
+		return
+	var marks: Array = []
+	var side: Vector3 = global_transform.basis.x * (0.0 if cls() == "bike" else float(spec.w) * 0.42)
+	var back: Vector3 = global_position - fwd * (float(spec.l) * 0.33)
+	for x in ([0.0] if cls() == "bike" else [-1.0, 1.0]):
+		marks.append(back + side * x)
+	if burnout:  # a scorched patch under each wheel
+		for m in marks:
+			world.skids.lay(m - fwd * 0.35, m + fwd * 0.35)
+	elif _last_marks.size() == marks.size():
+		if _last_marks[0].distance_to(marks[0]) < 0.5:
+			return
+		for i in marks.size():
+			world.skids.lay(_last_marks[i], marks[i])
+	_last_marks = marks
+
+## Weight: squat, dive, roll, slope, wheelie and suspension, all on the body and wheels.
+func _weigh(delta: float) -> void:
+	_accel = lerpf(_accel, clampf((speed - _last_speed) / maxf(delta, 0.001), -30.0, 30.0), minf(1.0, delta * 8.0))
+	_last_speed = speed
+	var road := cls() in ["car", "bike"]
+	var want := Vector2.ZERO
+	if road and is_on_floor():
+		var n := get_floor_normal()
+		want = Vector2(asin(clampf(-n.dot(-global_transform.basis.z), -0.7, 0.7)), asin(clampf(-n.dot(global_transform.basis.x), -0.5, 0.5)))
+	_slope = _slope.lerp(want, minf(1.0, delta * (10.0 if road and is_on_floor() else 2.0)))
+	_sus_v += (-_sus * 130.0 - _sus_v * 11.0) * delta
+	_sus = clampf(_sus + _sus_v * delta, -0.16, 0.12)
+	var pace := clampf(absf(speed) / 18.0, 0.0, 1.0)
+	var lean := steer * pace * (0.42 if cls() == "bike" else -0.085)
+	var squat := clampf(_accel * 0.0032, -0.07, 0.055) if road and cls() != "bike" else 0.0
+	var tilt := _slope.x + _air_pitch
+	# a wheelie turns about the wheel that stays down
+	var pivot: float = float(spec.l) * (0.36 if wheelie > 0.0 else -0.36)
+	body_root.position.y = hop * 0.35 + _sus + pivot * sin(wheelie)
+	body_root.rotation.x = hop * 0.22 + tilt + wheelie + squat
+	body_root.rotation.z = lean + _slope.y
+	for spin in wheels:
+		var joint: Node3D = spin.get_parent()
+		var rest: Vector3 = joint.get_meta("rest")
+		joint.position.y = rest.y - rest.z * sin(tilt) + (pivot - rest.z) * sin(wheelie) + rest.x * sin(_slope.y)
+		joint.rotation.z = lean if cls() == "bike" else _slope.y
+	if rider != null:
+		rider.position = _rider_rest + Vector3(0, _sus + (pivot - _rider_rest.z) * sin(wheelie) - _rider_rest.z * sin(tilt), 0)
+		rider.rotation.x = tilt + wheelie
+		rider.rotation.z = lean
+
 func _animate(delta: float) -> void:
 	for i in wheels.size():
 		wheels[i].rotation.x -= speed * delta / 0.36
@@ -391,10 +528,7 @@ func _animate(delta: float) -> void:
 		hop = maxf(0.0, hop + hop_v * delta)
 		if hop == 0.0:
 			hop_v = -hop_v * 0.4 if hop_v < -2.0 else 0.0
-	body_root.position.y = hop * 0.35
-	body_root.rotation.x = hop * 0.22
-	var lean := steer * clampf(absf(speed) / 20.0, 0.0, 1.0)
-	body_root.rotation.z = lean * (-0.35 if cls() == "bike" else 0.05) * -1.0
+	_weigh(delta)
 	if beam != null:
 		beam.visible = driver != "" and not wrecked
 	var battered := health < 60.0
