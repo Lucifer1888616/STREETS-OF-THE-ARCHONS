@@ -169,6 +169,8 @@ static func region_name(x: float, z: float) -> String:
 		return "Covenant Studio"  # see Studio.ORIGIN
 	if x < -4300 and absf(z) < 300:
 		return "Mantid Laboratory"  # see Lab.ORIGIN
+	if x < -4520 and x > -4680 and absf(z - 2300.0) < 80:
+		return "Archive of the Open Horizon"  # see Archive.ORIGIN
 	if x < -4300 and z > 4300:
 		return "Martian Cistern"  # see Vault.ORIGIN, far off the map
 	var d := district_at(x, z)

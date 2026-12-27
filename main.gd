@@ -20,6 +20,8 @@ var street: StreetLife
 var vault: Vault
 var studio: Studio
 var lab: Lab
+var archive: Archive
+var sky_war: SkyWar
 var skids: SkidMarks
 var hand: Array = []   # blackjack: your cards
 var dealer: Array = []
@@ -57,6 +59,12 @@ func _ready() -> void:
 	add_child(studio)
 	lab = Lab.new()
 	add_child(lab)
+	archive = Archive.new()
+	add_child(archive)
+	sky_war = SkyWar.new()
+	sky_war.world = self
+	sky_war.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(sky_war)
 	skids = SkidMarks.new()
 	add_child(skids)
 	population = Population.new()
@@ -777,7 +785,7 @@ func enter_room(room: String) -> void:
 	if player.vehicle != null:
 		exit_vehicle()
 	player.cam_yaw = 0.0
-	_place_player(Missions.room_at(room, Lab.ENTRY if room == "lab" else (Studio.ENTRY if room == "studio" else Vault.ENTRY)))
+	_place_player(Missions.entry_of(room))
 	hud.fade_in()
 
 func leave_room(to: Vector3) -> void:
@@ -1265,7 +1273,7 @@ func _update_marker() -> void:
 		if not n.is_empty():
 			m = givers[n.giver].global_position
 	# in a boss fight the health bar is enough; the beacon would only hide the boss
-	marker_node.visible = m != null and not cutscene.active and missions.step.get("type") not in ["boss", "lamps"]
+	marker_node.visible = m != null and not cutscene.active and missions.step.get("type") not in ["boss", "lamps", "rings", "drones", "eye", "memories"]
 	if m != null:
 		marker_node.global_position = m + Vector3(0, 1.2, 0)
 		marker_node.rotation.y += 0.02

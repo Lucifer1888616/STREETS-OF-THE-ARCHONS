@@ -610,6 +610,10 @@ func fire(id: String, from: Vector3, to: Vector3, exclude: Array) -> bool:
 
 ## Shooting from the wheel: whoever the camera is pointing at, out to the side or ahead.
 func _driveby() -> void:
+	if vehicle.cls() == "space":  # the craft has its own light to throw
+		if Input.is_action_pressed("attack") or Input.is_action_pressed("aim"):
+			world.sky_war.fire(vehicle)
+		return
 	var id := Game.current_weapon()
 	var w := Arsenal.get_def(id)
 	if not w.get("driveby", false):

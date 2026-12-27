@@ -43,7 +43,7 @@ static func at(local: Vector3) -> Vector3:
 	return ORIGIN + local
 
 static func contains(p: Vector3) -> bool:
-	return Vault.contains(p) and absf(p.z) < 2300.0
+	return Vault.contains(p) and absf(p.z) < 1150.0
 
 func _ready() -> void:
 	position = ORIGIN

@@ -29,18 +29,30 @@ var sequence: Array = []   # lamps: the order to repeat
 var entered := 0
 var _show_t := 0.0
 var _swaps := 0
+var guest: NPC             # someone who has come to speak
+var craft: Vehicle         # the craft a flying step depends on
+var heard: Array = []      # memories: which Wardens you have listened to
 
 static func indoors(s: Dictionary) -> bool:
-	return s.has("vault") or s.has("studio") or s.has("lab")
+	return s.has("vault") or s.has("studio") or s.has("lab") or s.has("archive")
 
 ## Which interior a point is in, or "" above ground.
 static func room_of(p: Vector3) -> String:
 	if not Vault.contains(p):
 		return ""
+	if Archive.contains(p):
+		return "archive"
 	return "studio" if Studio.contains(p) else ("lab" if Lab.contains(p) else "vault")
 
 static func room_at(room: String, local: Vector3) -> Vector3:
-	return Studio.at(local) if room == "studio" else (Lab.at(local) if room == "lab" else Vault.at(local))
+	match room:
+		"studio": return Studio.at(local)
+		"lab": return Lab.at(local)
+		"archive": return Archive.at(local)
+	return Vault.at(local)
+
+static func entry_of(room: String) -> Vector3:
+	return room_at(room, {"studio": Studio.ENTRY, "lab": Lab.ENTRY, "archive": Archive.ENTRY}.get(room, Vault.ENTRY))
 
 func mission(id: String) -> Dictionary:
 	for m in Game.missions:
@@ -58,7 +70,7 @@ func pos_of(s: Dictionary) -> Vector3:
 	var p := Vector2.ZERO
 	if s.has("vault"):
 		return Vault.at(Vector3(s.vault[0], s.vault[1], s.vault[2]))
-	for room in ["studio", "lab"]:
+	for room in ["studio", "lab", "archive"]:
 		if s.has(room):
 			return room_at(room, Vector3(s[room][0], s[room][1], s[room][2]))
 	if s.has("at"):
@@ -82,7 +94,7 @@ func start(id: String) -> bool:
 func objective() -> String:
 	if Game.mission_active == "":
 		if not retry_info().is_empty():
-			return {"studio": "Retry at the door of the studio, Black Cube Plaza", "lab": "Retry at the door of the Mantid Laboratory, Ironhaven"}.get(retry_info().get("room"), "Retry from the hatch at the Serpent Refinery, Redwater")
+			return {"studio": "Retry at the door of the studio, Black Cube Plaza", "lab": "Retry at the door of the Mantid Laboratory, Ironhaven", "archive": "Retry at the ring of light by the Sanctuary of Vaelith"}.get(retry_info().get("room"), "Retry from the hatch at the Serpent Refinery, Redwater")
 		var n := next_available()
 		return "" if n.is_empty() else "Next: %s (%s)" % [n.title, MapData.place(n.start).name]
 	var text: String = step.get("text", "")
@@ -93,6 +105,14 @@ func objective() -> String:
 		"activate": text += "  %d/3  %ds" % [valves_done.size(), int(ceilf(time_left))]
 		"sneak": text += "  (ALARM)" if alarmed else ""
 		"destroy": text += "  %d/3" % _broken()
+		"rings":
+			text += "  gate %d/%d" % [round_no + 1, step.points.size()]
+			if marker != null and world.player.vehicle != null:
+				var rise: float = marker.y - world.player.vehicle.global_position.y
+				if absf(rise) > 8.0:
+					text += "  (%s %d m)" % ["up" if rise > 0.0 else "down", int(absf(rise))]
+		"drones": text += "  %d left" % world.sky_war.drones.size()
+		"memories": text += "  %d/5" % heard.size()
 		"gates": text += "  gate %d/%d" % [round_no + 1, step.points.size()]
 		"discern": text += "  %d/%d" % [round_no, int(step.rounds)]
 		"lamps": text += "  round %d/%d%s" % [round_no + 1, step.rounds.size(), "  watch" if _show_t > 0.0 else "  %d/%d" % [entered, sequence.size()]]
@@ -117,6 +137,10 @@ func _clear_step() -> void:
 			c.queue_free()
 	copies.clear()
 	real_copy = null
+	if world != null and world.get("sky_war") != null:
+		world.sky_war.clear()
+		for i in Archive.PILLARS.size():
+			world.archive.set_heard(i, false)
 	if world != null and world.get("lab") != null:
 		for i in Lab.LAMPS.size():
 			world.lab.light(i, false)
@@ -300,6 +324,38 @@ func _enter_step() -> void:
 			_shuffle_copies()
 		"lamps":
 			_new_sequence()
+		"summon":
+			var at := pos_of(step)
+			guest = world.population.spawn_npc(at, "civilian")
+			guest.kind = "story"
+			guest.state = "idle"
+			guest.mission_tag = "guest"
+			guest.fig.dress(step.look)
+			_rename(guest, step.who, Color(0.6, 0.85, 1.0))
+			_advance.call_deferred()
+		"rings":
+			craft = world.player.vehicle
+			_next_ring()
+		"drones":
+			craft = world.player.vehicle
+			var c := _sky(step.center)
+			for i in int(step.count):
+				var a := TAU * i / int(step.count)
+				world.sky_war.spawn(c + Vector3(cos(a) * 55.0, sin(a * 2.0) * 20.0, sin(a) * 55.0))
+			marker = c
+			_repair()
+		"eye":
+			craft = world.player.vehicle
+			var c := _sky(step.center)
+			world.sky_war.spawn(c, float(step.health), true)
+			for i in int(step.guards):
+				var a := TAU * i / int(step.guards)
+				world.sky_war.spawn(c + Vector3(cos(a) * 40.0, 0, sin(a) * 40.0))
+			marker = c
+			_repair()
+		"memories":
+			heard.clear()
+			marker = Archive.at(Archive.PILLARS[0])
 		_:
 			push_error("Unknown mission step " + step.type)
 
@@ -328,6 +384,7 @@ func _advance() -> void:
 func _complete(m: Dictionary) -> void:
 	_release_quarry()
 	_dismiss_escort()
+	_dismiss_guest()
 	if m.id == "m19":
 		Game.set_turf("redwater", "brotherhood")
 	if m.id == "m31":
@@ -348,8 +405,8 @@ func _complete(m: Dictionary) -> void:
 	Game.story_event.emit(m.id)
 	var following := next_available()
 	if following.is_empty() or int(following.chapter) != int(m.chapter):
-		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid"}
-		var numeral: String = ["", "I", "II", "III", "IV", "V"][int(m.chapter)]
+		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid", 6: "Beyond the Terran Veil"}
+		var numeral: String = ["", "I", "II", "III", "IV", "V", "VI"][int(m.chapter)]
 		world.hud.banner("CHAPTER %s COMPLETE" % numeral, names[int(m.chapter)], Color(0.5, 1.0, 0.65), 6.0)
 		if following.is_empty():
 			Game.say("The later chapters are not built yet; the city stays open.")
@@ -361,6 +418,7 @@ func fail(reason: String) -> void:
 	_clear_step()
 	_release_quarry()
 	_dismiss_escort()
+	_dismiss_guest()
 	world.vault.set_water(0.0)
 	var inside := room_of(world.player.global_position)
 	if inside != "":
@@ -584,6 +642,39 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 				_advance()
 		"lamps":
 			_play_sequence(delta)
+		"rings", "drones", "eye":
+			if craft != null and (not is_instance_valid(craft) or craft.wrecked):
+				fail("your craft was lost")
+				return
+			if craft == null:
+				craft = world.player.vehicle
+			if step.type == "rings":
+				if world.player.vehicle != null and pos.distance_to(marker) < float(step.radius):
+					Audio.sfx("chime")
+					round_no += 1
+					if round_no >= step.points.size():
+						_advance()
+					else:
+						_next_ring()
+			elif step.type == "drones":
+				if world.sky_war.drones.is_empty():
+					_advance()
+				else:
+					marker = world.sky_war.drones[0].node.position
+			elif world.sky_war.eye().is_empty():
+				_advance()
+			else:
+				marker = world.sky_war.eye().node.position
+		"memories":
+			for i in Archive.PILLARS.size():
+				if not heard.has(i):
+					marker = Archive.at(Archive.PILLARS[i])
+					if pos.distance_to(marker) < 3.0:
+						_listen(i)
+					break
+			for i in Archive.PILLARS.size():
+				if not heard.has(i) and pos.distance_to(Archive.at(Archive.PILLARS[i])) < 3.0 and not _busy:
+					_listen(i)
 		"boss":
 			if boss == null or not is_instance_valid(boss) or not boss.alive():
 				_advance()
@@ -708,7 +799,11 @@ func hit_core(i: int, amount: float) -> void:
 		_send_guards(2, step.faction)
 
 static func door_of(room: String) -> Vector3:
-	return Studio.DOOR if room == "studio" else (Lab.DOOR if room == "lab" else Vault.HATCH)
+	match room:
+		"studio": return Studio.DOOR
+		"lab": return Lab.DOOR
+		"archive": return Archive.door()
+	return Vault.HATCH
 
 func _rename(n: NPC, text: String, col: Color) -> void:
 	for c in n.get_children():
@@ -879,3 +974,38 @@ func _trade_places() -> void:
 	boss.global_position = other.global_position
 	other.global_position = keep
 	Game.say("It divides again.")
+
+# ---- the sky and the archive ----
+
+## [x, height above the ground, z]
+func _sky(at: Array) -> Vector3:
+	return Vector3(at[0], maxf(MapData.height(at[0], at[2]), 0.0) + float(at[1]), at[2])
+
+func _next_ring() -> void:
+	marker = _sky(step.points[round_no])
+	var from: Vector3 = world.player.global_position if round_no == 0 else _sky(step.points[round_no - 1])
+	world.sky_war.show_ring(marker, from, float(step.radius) * 0.75)
+
+func _repair() -> void:
+	var v: Vehicle = world.player.vehicle
+	if v != null:
+		v.health = 100.0
+		v.extinguish()
+
+func _listen(i: int) -> void:
+	if _busy or heard.has(i):
+		return
+	heard.append(i)
+	world.archive.set_heard(i, true)
+	_busy = true
+	Audio.sfx("chime")
+	Game.dialogue_requested.emit(step.stories[i], func():
+		_busy = false
+		if step.get("type") == "memories" and heard.size() >= 5:
+			Game.train("discernment", 8.0)
+			_advance())
+
+func _dismiss_guest() -> void:
+	if guest != null and is_instance_valid(guest):
+		guest.queue_free()
+	guest = null

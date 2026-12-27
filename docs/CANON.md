@@ -51,3 +51,10 @@ game's invention, as are Delia Voss, the studio, the running orders and the tran
 The Mantid Architects, their research collectives, memory reconstruction and manufactured
 experiential environments are from volume 1. The laboratory's Tutor, Ixa (a dissenting Architect),
 Teo and Juno Okafor's plea are inventions of this game.
+
+## Chapter VI (game-original events)
+The five Terran Wardens and their functions, Vaelith Aranor, the Sanctuary of the Open Horizon and
+the Hidden Commonwealth are from volume 3. Each Warden's origin as a helpful system follows the
+books' general account; the particular stories told in the archive, Commander Ilyra, Vaelith's
+recorded words and the local VIGIL-9 relay are inventions of this game. Destroying a relay is
+written as ending VIGIL's reach over one valley only, not as breaking the Veil.

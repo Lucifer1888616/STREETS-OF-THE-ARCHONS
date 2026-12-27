@@ -1,4 +1,12 @@
-# Progress (version 0.21)
+# Progress (version 0.22)
+
+## New in 0.22: Chapter VI, "Beyond the Terran Veil"
+- Six missions (m32-m37): the sanctuary, helicopter and saucer gate courses, the Pleiadian archive.
+- Saucers have a weapon; watcher drones and a VIGIL-9 relay shoot back.
+- The sky turns to stars as you climb.
+- Fixed: flying a saucer above 270 m was treated as being indoors.
+- Not judged by a person: difficulty of the flying and the sky combat.
+
 
 ## New in 0.21: Chapter V, "Children of the Mantid"
 - Six missions (m26-m31): a timed gate run into Ironhaven, a defence, and the Mantid Laboratory.
@@ -208,7 +216,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapters VI-VIII (about 39 of the roughly 70 missions) and the multiple endings.
+- Chapters VII-VIII (about 33 of the roughly 70 missions) and the multiple endings.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.

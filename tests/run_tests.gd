@@ -76,6 +76,7 @@ func _ready() -> void:
 	await test_chapter_three()
 	await test_chapter_four()
 	await test_chapter_five()
+	await test_chapter_six()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2233,4 +2234,166 @@ func test_chapter_five() -> void:
 	await _finish_talk("m31")
 	check(Game.missions_done.size() == 31 and main.hud.banner_title == "CHAPTER V COMPLETE", "Chapter V finished")
 	check(Game.territories.ashlands.owner == "brotherhood", "and the Ashlands change hands")
+	await quiet()
+
+func _board(kind: String) -> Vehicle:
+	var found: Vehicle = null
+	for v in main.population.cars:
+		if is_instance_valid(v) and v.spec.id == kind and v.has_meta("mission") and not v.wrecked:
+			found = v
+	if found == null:
+		return null
+	main._place_player(found.global_position + Vector3(2.5, 0.3, 0))
+	await frames(10)
+	main.enter_vehicle(found)
+	await frames(20)
+	return found
+
+func _fly_rings(craft: Vehicle) -> void:
+	var ms: Missions = main.missions
+	for i in 8:
+		if ms.step.get("type") != "rings":
+			return
+		craft.global_position = ms.marker
+		craft.velocity = Vector3.ZERO
+		craft.speed = 0.0
+		craft.health = 100.0
+		await frames(3)
+
+## Point the craft at each drone in turn and hold the trigger.
+func _shoot_down(craft: Vehicle) -> int:
+	var war: SkyWar = main.sky_war
+	var shots := 0
+	var began: int = Game.mission_step
+	while not war.drones.is_empty() and Game.mission_step == began and shots < 200:
+		var d: Dictionary = war.drones[0]
+		var at: Vector3 = d.node.global_position
+		craft.global_position = at + Vector3(0, 0, 40)
+		craft.rotation.y = 0.0
+		craft.velocity = Vector3.ZERO
+		craft.speed = 0.0
+		craft.health = 100.0
+		Input.action_press("attack")
+		await frames(19)
+		shots += 1
+	Input.action_release("attack")
+	await frames(5)
+	return shots
+
+func test_chapter_six() -> void:
+	print("chapter VI")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	for m in Game.missions:
+		if int(m.chapter) < 6:
+			Game.missions_done.append(m.id)
+	Game.money = 1000
+	check(ms.next_available().id == "m32", "chapter VI follows chapter V")
+	var high := Vector3(1000, 420, 1000)
+	check(Missions.room_of(high) == "" and not Vault.contains(Vector3(-4600, 420, 0)), "flying high is not being indoors")
+	# m32
+	await _start("m32")
+	await _goto(Vector3(0, 0, -4180) + Vector3(0, maxf(MapData.height(0, -4180), 0.0), 0))
+	await frames(10)
+	check(ms.step.type == "meditate" and ms.meditate_here(p.global_position), "sit by the crystal")
+	await frames(5)
+	check(ms.guest != null and ms.guest.label_name == "Commander Ilyra", "someone answers")
+	await _finish_talk("m32")
+	check(ms.guest == null, "and does not linger afterwards")
+	await quiet()
+	# m33: helicopter gates
+	await _start("m33")
+	var heli: Vehicle = await _board("kestrel_scout")
+	check(heli != null and ms.step.type == "rings" and main.sky_war.ring != null, "a gate hangs in the air")
+	var first: Vector3 = ms.marker
+	heli.global_position = first + Vector3(0, -40, 0)
+	await frames(5)
+	check(ms.round_no == 0 and ms.objective().contains("up 4") , "passing far below does not count (%s)" % ms.objective())
+	await _fly_rings(heli)
+	await _finish_talk("m33")
+	main.exit_vehicle()
+	await quiet()
+	# m34: ascent
+	await _start("m34")
+	var skiff: Vehicle = await _board("vaelith_skiff")
+	Input.action_press("jump")
+	var y := skiff.global_position.y
+	await frames(120)
+	Input.action_release("jump")
+	check(skiff.global_position.y > y + 10.0, "the skiff climbs")
+	await _fly_rings(skiff)
+	check(skiff.global_position.y > 400.0, "far above the old ceiling of the world")
+	await frames(10)
+	var sm: ShaderMaterial = main.sky.sky_mat
+	check(not Vault.contains(p.global_position) and float(sm.get_shader_parameter("night")) > 0.8, "where the sky turns to stars")
+	await _finish_talk("m34")
+	main.exit_vehicle()
+	await quiet()
+	# m35: drones
+	await _start("m35")
+	skiff = await _board("vaelith_skiff")
+	check(ms.step.type == "drones" and main.sky_war.drones.size() == 6, "six watchers")
+	var hp := skiff.health
+	skiff.global_position = main.sky_war.drones[0].node.global_position + Vector3(0, 0, 30)
+	for d in main.sky_war.drones:
+		d.fire = 0.01
+	await frames(10)
+	check(skiff.health < hp, "they shoot back")
+	var used := await _shoot_down(skiff)
+	check(ms.step.type == "drones" and main.sky_war.drones.size() == 8, "the first flight falls (%d volleys), a second arrives" % used)
+	await _shoot_down(skiff)
+	await _finish_talk("m35")
+	main.exit_vehicle()
+	await quiet()
+	# m36: the archive
+	await _start("m36")
+	await _goto(Archive.door())
+	await frames(15)
+	check(Archive.contains(p.global_position) and Missions.room_of(p.global_position) == "archive" and ms.step.type == "memories", "inside the archive")
+	for i in 5:
+		p.global_position = Archive.at(Archive.PILLARS[i]) + Vector3(0, 0.1, 1.8)
+		p.velocity = Vector3.ZERO
+		await frames(5)
+		if i < 4:
+			check(ms.heard.size() == i + 1 and main.hud.in_dialogue(), "%s speaks" % Archive.WARDENS[i])
+		await skip_dialogue()
+		await frames(5)
+	await skip_dialogue()
+	await frames(5)
+	check(ms.step.get("type") == "goto", "all five heard")
+	await _goto(ms.marker)
+	await frames(10)
+	check(not Vault.contains(p.global_position), "back beside the sanctuary")
+	await _finish_talk("m36")
+	await quiet()
+	# m37: lose the craft once, then finish
+	await _start("m37")
+	skiff = await _board("vaelith_skiff")
+	skiff.hurt(500.0)
+	await frames(10)
+	check(Game.mission_active == "" and main.sky_war.drones.is_empty(), "losing the skiff fails the flight")
+	Game.health = Game.max_health()
+	await quiet()
+	await frames(200)
+	await _start("m37")
+	skiff = await _board("vaelith_skiff")
+	await _fly_rings(skiff)
+	check(ms.step.type == "eye" and main.sky_war.drones.size() == 5 and not main.sky_war.eye().is_empty(), "the relay and its guard")
+	await _shoot_down(skiff)
+	check(ms.step.get("type") == "goto" and main.sky_war.drones.is_empty(), "the relay falls")
+	skiff.global_position = ms.marker + Vector3(0, 3, 0)
+	await frames(10)
+	await skip_dialogue()
+	await frames(5)
+	check(main.menus.current == "choice", "what the city hears is yours to say")
+	main.menus.close()
+	ms._chosen(1)
+	await frames(3)
+	await skip_dialogue()
+	await frames(3)
+	await _finish_talk("m37")
+	check(Game.missions_done.size() == 37 and main.hud.banner_title == "CHAPTER VI COMPLETE", "Chapter VI finished")
+	main.exit_vehicle()
 	await quiet()

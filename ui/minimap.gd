@@ -178,7 +178,8 @@ func _draw() -> void:
 func _draw_vault(p3: Vector3) -> void:
 	var studio := Studio.contains(p3)
 	var lab := Lab.contains(p3)
-	var origin: Vector3 = Studio.ORIGIN if studio else (Lab.ORIGIN if lab else Vault.ORIGIN)
+	var archive := Archive.contains(p3)
+	var origin: Vector3 = Studio.ORIGIN if studio else (Lab.ORIGIN if lab else (Archive.ORIGIN if archive else Vault.ORIGIN))
 	var half: float = Studio.HALF if studio else (Lab.HALF if lab else Vault.HALF)
 	var rot: float = world.player.cam_yaw
 	var k := size.x * 0.5 / (half * 1.45)
@@ -186,7 +187,7 @@ func _draw_vault(p3: Vector3) -> void:
 	var box := func(x: float, z: float, hx: float, hz: float) -> PackedVector2Array:
 		return PackedVector2Array([T.call(x - hx, z - hz), T.call(x + hx, z - hz), T.call(x + hx, z + hz), T.call(x - hx, z + hz)])
 	draw_circle(size * 0.5, size.x * 0.5, Color(0.08, 0.05, 0.14, 0.94))
-	draw_colored_polygon(box.call(0.0, 0.0, half, half), Color(0.2, 0.14, 0.34) if studio else (Color(0.14, 0.26, 0.18) if lab else Color(0.3, 0.14, 0.24)))
+	draw_colored_polygon(box.call(0.0, 0.0, half, half), Color(0.2, 0.14, 0.34) if studio else (Color(0.14, 0.26, 0.18) if lab else (Color(0.1, 0.14, 0.34) if archive else Color(0.3, 0.14, 0.24))))
 	var ms: Missions = world.missions
 	if studio:
 		for s in Studio.SCREENS:
@@ -195,6 +196,10 @@ func _draw_vault(p3: Vector3) -> void:
 			for i in 3:
 				var c: Vector3 = Studio.CORES[i]
 				draw_circle(T.call(c.x, c.z), 6.0, Color(0.35, 0.9, 0.5) if world.studio.health[i] <= 0.0 else Color(0.95, 0.3, 1.0))
+	elif archive:
+		for i in Archive.PILLARS.size():
+			var a: Vector3 = Archive.PILLARS[i]
+			draw_circle(T.call(a.x, a.z), 6.0, Color(1.0, 0.82, 0.35) if world.missions.heard.has(i) else Color(0.3, 0.7, 1.0))
 	elif lab:
 		for t in Lab.TANKS:
 			draw_circle(T.call(t[0], t[1]), 4.0, Color(0.4, 0.8, 0.5))

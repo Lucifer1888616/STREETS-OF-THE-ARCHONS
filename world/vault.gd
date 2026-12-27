@@ -23,8 +23,11 @@ var wheels: Array[Node3D] = []
 static func at(local: Vector3) -> Vector3:
 	return ORIGIN + local
 
+## True inside any of the interiors. They share a column far to the west; flying high elsewhere
+## must not count, since saucers climb to 500 m.
 static func contains(p: Vector3) -> bool:
-	return p.y > ORIGIN.y - 30.0
+	return p.y > ORIGIN.y - 30.0 and p.y < ORIGIN.y + 30.0 and absf(p.x - ORIGIN.x) < 80.0 \
+		and (absf(p.z - ORIGIN.z) < 80.0 or absf(p.z) < 80.0 or absf(p.z + 4600.0) < 80.0 or absf(p.z - 2300.0) < 80.0)
 
 func _ready() -> void:
 	position = ORIGIN

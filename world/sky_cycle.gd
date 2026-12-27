@@ -7,6 +7,7 @@ var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var rain: CPUParticles3D
 var backdrop: Backdrop
+var last_focus := Vector3.ZERO
 var turf := Color(0, 0, 0, 0)   # eases toward the colour of whoever holds this ground
 const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
 
@@ -75,6 +76,7 @@ func _ready() -> void:
 	apply()
 
 func tick(delta: float, focus: Vector3) -> void:
+	last_focus = focus
 	Game.advance_time(delta * TIME_SCALE)
 	rain.global_position = focus + Vector3(0, 14, 0)
 	backdrop.follow(focus)
@@ -130,10 +132,21 @@ func apply() -> void:
 	top = top.lerp(Color.from_hsv(turf.h, 0.8, lerpf(0.55, 0.22, dark)), turf.a * 0.1)
 	sm.set_shader_parameter("top_color", top)
 	sm.set_shader_parameter("horizon_color", hor)
+	# climb far enough and the gentle sky is left behind
+	var high := 0.0 if Vault.contains(last_focus) else clampf((last_focus.y - 130.0) / 190.0, 0.0, 1.0)
+	if high > 0.0:
+		sm.set_shader_parameter("top_color", top.lerp(Color(0.01, 0.01, 0.05), high))
+		sm.set_shader_parameter("horizon_color", hor.lerp(Color(0.05, 0.1, 0.28), high))
+		sm.set_shader_parameter("night", maxf(dark, high))
+		sm.set_shader_parameter("cloud_cover", (0.45 if overcast == 0.0 else 0.9) * (1.0 - high))
 	backdrop.colours(hor, top, dark, overcast)
 	env.fog_light_color = hor
 	env.fog_depth_begin = 80.0 if overcast > 0 else 140.0
 	env.fog_depth_end = far * MapData.CHUNK * (0.95 - overcast * 0.4)
+	# the haze belongs to the ground; above it the view goes dark and clear
+	env.fog_sky_affect = 0.15 * (1.0 - high)
+	env.fog_light_color = hor.lerp(Color(0.03, 0.05, 0.16), high)
+	env.fog_depth_end *= 1.0 + high * 2.0
 	RenderingServer.global_shader_parameter_set("night_factor", night_factor())
 
 static func night_factor() -> float:
