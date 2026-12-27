@@ -7,21 +7,19 @@ var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var rain: CPUParticles3D
 var backdrop: Backdrop
-var floaters: Floaters
 var turf := Color(0, 0, 0, 0)   # eases toward the colour of whoever holds this ground
 const TIME_SCALE := 1.0 / 60.0  # one game hour per real minute
 
 # hour, sky top, horizon, sun colour, sun energy, ambient
 const KEYS := [
-	[0.0, Color(0.09, 0.07, 0.32), Color(0.22, 0.18, 0.52), Color(0.55, 0.65, 1.0), 0.45, Color(0.34, 0.4, 0.66)],
-	[5.0, Color(0.16, 0.1, 0.42), Color(0.62, 0.3, 0.56), Color(0.7, 0.6, 1.0), 0.5, Color(0.36, 0.38, 0.62)],
-	[7.0, Color(0.12, 0.42, 0.7), Color(1.0, 0.62, 0.45), Color(1.0, 0.82, 0.6), 0.95, Color(0.55, 0.48, 0.5)],
-	[8.2, Color(0.02, 0.38, 0.72), Color(0.58, 0.88, 0.84), Color(1.0, 0.92, 0.78), 1.0, Color(0.6, 0.58, 0.6)],
-	[12.0, Color(0.02, 0.4, 0.74), Color(0.55, 0.9, 0.86), Color(1.0, 0.96, 0.86), 1.05, Color(0.62, 0.62, 0.66)],
-	[17.0, Color(0.14, 0.25, 0.62), Color(1.0, 0.7, 0.2), Color(1.0, 0.76, 0.42), 1.0, Color(0.6, 0.48, 0.45)],
-	[19.0, Color(0.26, 0.07, 0.46), Color(1.0, 0.3, 0.24), Color(1.0, 0.5, 0.28), 0.8, Color(0.46, 0.3, 0.42)],
-	[21.0, Color(0.1, 0.07, 0.34), Color(0.3, 0.2, 0.56), Color(0.55, 0.65, 1.0), 0.48, Color(0.36, 0.4, 0.66)],
-	[24.0, Color(0.09, 0.07, 0.32), Color(0.22, 0.18, 0.52), Color(0.55, 0.65, 1.0), 0.45, Color(0.34, 0.4, 0.66)],
+	[0.0, Color(0.015, 0.025, 0.11), Color(0.07, 0.1, 0.24), Color(0.4, 0.5, 0.9), 0.34, Color(0.34, 0.4, 0.66)],
+	[5.0, Color(0.04, 0.06, 0.2), Color(0.24, 0.18, 0.34), Color(0.5, 0.5, 0.8), 0.25, Color(0.36, 0.38, 0.62)],
+	[7.0, Color(0.3, 0.45, 0.72), Color(0.96, 0.66, 0.45), Color(1.0, 0.78, 0.55), 0.85, Color(0.55, 0.48, 0.5)],
+	[12.0, Color(0.22, 0.46, 0.82), Color(0.7, 0.79, 0.86), Color(1.0, 0.96, 0.88), 1.05, Color(0.62, 0.62, 0.66)],
+	[17.0, Color(0.3, 0.38, 0.7), Color(0.98, 0.68, 0.36), Color(1.0, 0.72, 0.42), 0.95, Color(0.6, 0.48, 0.45)],
+	[19.0, Color(0.16, 0.12, 0.38), Color(0.98, 0.4, 0.2), Color(1.0, 0.45, 0.25), 0.6, Color(0.46, 0.3, 0.42)],
+	[21.0, Color(0.02, 0.03, 0.14), Color(0.1, 0.11, 0.28), Color(0.4, 0.5, 0.9), 0.36, Color(0.36, 0.4, 0.66)],
+	[24.0, Color(0.015, 0.025, 0.11), Color(0.07, 0.1, 0.24), Color(0.4, 0.5, 0.9), 0.34, Color(0.34, 0.4, 0.66)],
 ]
 
 func _ready() -> void:
@@ -74,15 +72,12 @@ func _ready() -> void:
 	add_child(rain)
 	backdrop = Backdrop.new()
 	add_child(backdrop)
-	floaters = Floaters.new()
-	add_child(floaters)
 	apply()
 
 func tick(delta: float, focus: Vector3) -> void:
 	Game.advance_time(delta * TIME_SCALE)
 	rain.global_position = focus + Vector3(0, 14, 0)
 	backdrop.follow(focus)
-	floaters.follow(focus, delta)
 	var want := turf_colour(focus)
 	turf = turf.lerp(want, minf(1.0, delta * 0.8))
 	rain.emitting = Game.weather == "rain" and not Vault.contains(focus)
@@ -126,11 +121,13 @@ func apply() -> void:
 	hor = hor.lerp(Color(1.0, 0.72, 0.48), 0.06 * warm)
 	sm.set_shader_parameter("horizon_color", hor)
 	RenderingServer.global_shader_parameter_set("grade_tint", Color(1.0, 1.0, 1.0).lerp(Color(0.97, 0.98, 1.08), dark))
+	top = Color.from_hsv(top.h, minf(1.0, top.s * 1.35), minf(1.0, top.v * 1.08))
+	hor = Color.from_hsv(hor.h, minf(1.0, hor.s * 1.15), hor.v)
 	# the sky takes the colour of whoever holds the ground
 	# mix toward a clean, bright version of the gang colour so it never turns to mud
 	var banner := Color.from_hsv(turf.h, clampf(turf.s * 1.1, 0.0, 0.85), lerpf(1.0, 0.45, dark))
-	hor = hor.lerp(banner, turf.a * 0.72)
-	top = top.lerp(Color.from_hsv(turf.h, 0.8, lerpf(0.55, 0.22, dark)), turf.a * 0.62)
+	hor = hor.lerp(banner, turf.a * 0.2)
+	top = top.lerp(Color.from_hsv(turf.h, 0.8, lerpf(0.55, 0.22, dark)), turf.a * 0.1)
 	sm.set_shader_parameter("top_color", top)
 	sm.set_shader_parameter("horizon_color", hor)
 	backdrop.colours(hor, top, dark, overcast)

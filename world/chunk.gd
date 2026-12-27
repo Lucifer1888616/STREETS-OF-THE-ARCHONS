@@ -5,7 +5,7 @@ extends Node3D
 var coord: Vector2i
 var detail := false
 
-const HOUSE_TINTS := [Color(1, 1, 1), Color(0.65, 1.0, 0.85), Color(1.0, 0.68, 0.55), Color(0.65, 0.75, 1.0), Color(1.0, 0.86, 0.4)]
+const HOUSE_TINTS := [Color(1, 1, 1), Color(0.8, 1.0, 0.85), Color(1.0, 0.85, 0.72), Color(0.82, 0.88, 1.0), Color(1.0, 0.95, 0.7)]
 const CHROME_TONE := Color(0.5, 0.52, 0.55)
 const NEON := [Color(1, 0.2, 0.7), Color(0.2, 0.9, 1.0), Color(0.7, 0.3, 1.0), Color(1.0, 0.75, 0.15)]
 
@@ -119,14 +119,6 @@ func _ground_detail(k: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: S
 		k.cbox(m, o + Vector3(b * 0.5, 0.09, b - rw - 0.12), Vector3(run, 0.12, 0.24), kerb)
 	if Landmarks.occupies(o):
 		return
-	for i in 3:
-		var c := o + Vector3(rng.randf_range(20.0, 76.0), 0.07 + i * 0.003, rng.randf_range(20.0, 76.0))
-		var col: Color = Walls.ACCENTS[rng.randi() % Walls.ACCENTS.size()]
-		if i < 2:
-			var r := rng.randf_range(3.0, 8.0)
-			k.prism(Mats.flat(col), c - Vector3(0, 0.004, 0), r, r, 0.004, 24)
-		else:
-			k.cbox(m, c, Vector3(rng.randf_range(18.0, 34.0), 0.006, 0.9), col, Basis(Vector3.UP, rng.randf() * PI))
 	if lot == "grass":
 		var dirt := Mats.make("dirt")
 		for i in 7:
@@ -158,8 +150,7 @@ func _houses(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String
 			var tex := "%s#%d" % ["stucco" if style != "copper" else "brick", rng.randi() % 3]
 			kit.box(Mats.make(tex, tint, 0.0, 0.8), p, Vector3(w, h, dpt), Mats.make("roof"), Vector2(6, 3.5), detail)
 			if detail:
-				var lift := rng.randf_range(0.5, 1.5)  # the roof does not quite touch
-				kit.roof(Mats.flat(Walls.ACCENTS[rng.randi() % 4]) if rng.randf() < 0.5 else tile, p + Vector3(0, h * 0.5 + lift, 0), w, dpt, rng.randf_range(1.8, 3.4))
+				kit.roof(tile, p + Vector3(0, h * 0.5 + 0.02, 0), w, dpt, rng.randf_range(1.6, 2.6))
 				var front := -1.0 if row == 0 else 1.0
 				_house_details(kit, p, w, h, dpt, front, rng)
 
@@ -220,9 +211,7 @@ func _roofline(kit: MeshKit, c: Vector3, sx: float, sz: float, rng: RandomNumber
 	for side in [-1.0, 1.0]:
 		kit.cbox(m, c + Vector3(0, 0.3, side * (sz * 0.5)), Vector3(sx + 0.3, 0.6, 0.3), col)
 		kit.cbox(m, c + Vector3(side * (sx * 0.5), 0.3, 0), Vector3(0.3, 0.6, sz), col)
-	if rng.randf() < 0.35:
-		_sculpture(kit, c + Vector3(rng.randf_range(-0.2, 0.2) * sx, 0.3, 0), rng)
-	for i in rng.randi_range(0, 1):
+	for i in rng.randi_range(1, 3):
 		var p := c + Vector3(rng.randf_range(-0.35, 0.35) * sx, 0.55, rng.randf_range(-0.35, 0.35) * sz)
 		kit.cbox(m, p, Vector3(2.2, 1.1, 1.6), Color(0.55, 0.57, 0.58))
 		kit.cbox(m, p + Vector3(0, 0.6, 0), Vector3(1.2, 0.14, 1.2), Color(0.18, 0.18, 0.2))
@@ -233,28 +222,6 @@ func _roofline(kit: MeshKit, c: Vector3, sx: float, sz: float, rng: RandomNumber
 				kit.tube(m, p + Vector3(x, 0, z), p + Vector3(x, 2.2, z), 0.09, Color(0.2, 0.2, 0.2), 4)
 		var wood := Color(0.45, 0.3, 0.18)
 		kit.loft(m, [[p + Vector3(0, 2.2, 0), 1.6, 1.6, wood], [p + Vector3(0, 4.4, 0), 1.6, 1.6, wood], [p + Vector3(0, 5.3, 0), 0.05, 0.05, wood.darkened(0.4)]], 10, false, true)
-
-## A bright solid left on a roof, for no reason anyone will admit.
-func _sculpture(kit: MeshKit, c: Vector3, rng: RandomNumberGenerator) -> void:
-	var m := Mats.vcol()
-	var col: Color = Walls.ACCENTS[rng.randi() % 4]
-	var r := rng.randf_range(1.6, 3.2)
-	match rng.randi() % 4:
-		0:
-			var rings := []
-			for i in 7:
-				var a := -PI * 0.5 + PI * i / 6.0
-				rings.append([c + Vector3(0, r + sin(a) * r, 0), maxf(0.02, cos(a) * r), maxf(0.02, cos(a) * r), col])
-			kit.loft(m, rings, 12)
-		1:
-			kit.loft(m, [[c, r, r, col], [c + Vector3(0, r * 2.4, 0), 0.02, 0.02, col]], 4, false, true)
-		2:
-			for i in 16:
-				var a := TAU * i / 16.0
-				var b := TAU * (i + 1) / 16.0
-				kit.tube(m, c + Vector3(cos(a) * r, r + 0.2 + sin(a) * r, 0), c + Vector3(cos(b) * r, r + 0.2 + sin(b) * r, 0), 0.28, col, 5)
-		_:
-			kit.cbox(m, c + Vector3(0, r * 1.2, 0), Vector3(r, r, r) * 1.4, col, Basis.from_euler(Vector3(0.78, rng.randf() * TAU, 0.6)))
 
 func _shops(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String) -> void:
 	var wall := "stucco" if style == "shops" else ("temple" if style == "old" else "concrete")
@@ -341,39 +308,30 @@ func _shopfront(kit: MeshKit, p: Vector3, w: float, h: float, face: float, style
 			kit.tube(m, deck + Vector3(-1.4, -3.4, face * 0.45), deck + Vector3(1.4, 0.0, face * 0.45), 0.05, iron, 4)
 			kit.tube(m, deck + Vector3(-1.0, -3.4, face * 0.45), deck + Vector3(1.7, 0.0, face * 0.45), 0.05, iron, 4)
 
-## Scattered triangles so lawns are not one flat field.
+## Tufts of grass so lawns are not flat paint.
 func _grass(k: MeshKit, o: Vector3, rng: RandomNumberGenerator) -> void:
-	var mat := Mats.vcol()
-	var tones := [Color(0.1, 0.45, 0.36), Color(0.62, 0.74, 0.28), Color(0.96, 0.72, 0.12)]
-	for i in 45:
-		var p := o + Vector3(rng.randf_range(11.0, 85.0), 0.05, rng.randf_range(11.0, 85.0))
-		var r := rng.randf_range(0.22, 0.45)
-		var side := Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * r * 0.6
-		var tip := p + Vector3(0, r * 1.3, 0)
-		var col: Color = tones[2 if i % 17 == 0 else i % 2]
-		k.tri(mat, p - side, p + side, tip, col)
-		k.tri(mat, p + side, p - side, tip, col)
+	var mat := Mats.foliage("grass")
+	for i in 110:
+		var p := o + Vector3(rng.randf_range(11.0, 85.0), 0.04, rng.randf_range(11.0, 85.0))
+		var r := rng.randf_range(0.28, 0.5)
+		var a := rng.randf() * PI
+		for j in 2:
+			var side := Vector3(cos(a + j * PI * 0.5), 0, sin(a + j * PI * 0.5)) * r
+			k.card(mat, p - side, p + side, p + side + Vector3(0, r, 0), p - side + Vector3(0, r, 0))
 
 func _towers(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator) -> void:
 	for ix in 2:
 		for iz in 2:
 			var w := rng.randf_range(22.0, 30.0)
-			var floors := rng.randi_range(6, 24)
-			var p := o + Vector3(29.0 + ix * 38.0, 0, 29.0 + iz * 38.0)
+			var h := rng.randf_range(6.0, 24.0) * 3.5
+			var p := o + Vector3(29.0 + ix * 38.0, h * 0.5, 29.0 + iz * 38.0)
 			var tex := "%s#%d" % ["glass" if rng.randf() < 0.6 else "concrete", rng.randi() % 3]
-			var mat := Mats.make(tex, Color.WHITE, 0.0, 0.85)
-			# slabs hover one above another, each turned a little further
-			var slabs := 1 + floors / 7
-			var each := floors * 3.5 / slabs
-			var y := 0.0
-			var twist := rng.randf_range(-0.22, 0.22)
-			for i in slabs:
-				var size := w * (1.0 - i * 0.09)
-				var lean := Vector3.ZERO if i == 0 else Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
-				kit.box(mat, p + lean + Vector3(0, y + each * 0.5, 0), Vector3(size, each, size), Mats.make("roof"), Vector2(7, 3.5), detail and i == 0, twist * i)
-				y += each + 1.6
-			if detail and rng.randf() < 0.45:
-				_sculpture(kit, p + Vector3(0, y + 1.0, 0), rng)
+			kit.box(Mats.make(tex, Color.WHITE, 0.0, 0.85), p, Vector3(w, h, w), Mats.make("roof"), Vector2(7, 3.5), detail)
+			if detail:
+				_roofline(kit, p + Vector3(0, h * 0.5, 0), w, w, rng, Color(0.45, 0.47, 0.52))
+				kit.cbox(Mats.vcol(), p + Vector3(0, -h * 0.5 + 4.0, 0), Vector3(w + 0.7, 0.5, w + 0.7), Color(0.7, 0.66, 0.58))
+			if h > 50.0:
+				kit.box(Mats.make(tex, Color(0.9, 0.9, 1.0), 0.0, 0.85), p + Vector3(0, h * 0.5 + 5.0, 0), Vector3(w * 0.55, 10.0, w * 0.55), Mats.make("roof"), Vector2(7, 3.5))
 
 func _industry(kit: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: String) -> void:
 	var metal := Mats.make("metal", Color(0.95, 0.7, 0.6) if style in ["industrial", "ash"] else Color.WHITE)
@@ -513,40 +471,66 @@ func _furniture(k: MeshKit, o: Vector3, rng: RandomNumberGenerator, style: Strin
 
 static func tree(k: MeshKit, p: Vector3, palm: bool, rng: RandomNumberGenerator) -> void:
 	var m := Mats.vcol()
-	var bark := Color(0.2, 0.1, 0.22)
+	var bark := Color(0.4, 0.29, 0.18)
 	if palm:
 		var h := rng.randf_range(6.0, 9.5)
-		var top := p + Vector3(rng.randf_range(-0.8, 0.8), h, rng.randf_range(-0.8, 0.8))
-		k.tube(m, p, p.lerp(top, 0.82), 0.14, bark, 5)
-		var leaf: Color = [Color(0.06, 0.55, 0.45), Color(0.45, 0.7, 0.25), Color(0.95, 0.62, 0.12)][rng.randi() % 3]
-		for i in 6:
-			var a := TAU * i / 6.0 + rng.randf() * 0.3
-			var tip := top + Vector3(cos(a) * 3.4, -0.9 if i % 2 == 0 else 0.6, sin(a) * 3.4)
-			var side := Vector3(-sin(a), 0, cos(a)) * 0.9
-			var mid := top.lerp(tip, 0.45)
-			for f in [[top, mid + side, tip], [top, tip, mid - side], [top, tip, mid + side], [top, mid - side, tip]]:
-				k.tri(m, f[0], f[1], f[2], leaf)
-		k.loft(m, [[top + Vector3(0, -0.35, 0), 0.05, 0.05, bark], [top, 0.38, 0.38, Color(0.86, 0.23, 0.16)], [top + Vector3(0, 0.35, 0), 0.05, 0.05, bark]], 6)
-		k.solid(p + Vector3(0, 1.0, 0), Vector3(0.4, 2.0, 0.4))
+		var lean := Vector3(rng.randf_range(-0.9, 0.9), 0, rng.randf_range(-0.9, 0.9))
+		var at := func(t: float) -> Vector3: return p + Vector3(0, h * t, 0) + lean * t * t
+		var rings := []
+		for i in 13:
+			var t := i / 12.0
+			# ringed trunk: alternate flares
+			var r := lerpf(0.27, 0.14, t) * (1.12 if i % 2 == 0 else 0.94)
+			rings.append([at.call(t), r, r, bark if i % 2 == 0 else bark.darkened(0.22)])
+		k.loft(m, rings, 6, false)
+		var top: Vector3 = at.call(1.0)
+		var frond := Mats.foliage("frond")
+		for i in 9:
+			var a := TAU * i / 9.0 + rng.randf() * 0.4
+			var dir := Vector3(cos(a), 0, sin(a))
+			var side := Vector3(-sin(a), 0, cos(a))
+			var reach := rng.randf_range(2.8, 3.8)
+			var rise := rng.randf_range(0.3, 1.1)
+			var prev := top
+			var prev_w := 0.35
+			# three segments that arch up and then droop
+			for seg in 3:
+				var t := (seg + 1) / 3.0
+				var q := top + dir * reach * t + Vector3(0, rise * sin(t * PI) - 1.6 * t * t, 0)
+				var wq: float = [0.8, 0.65, 0.2][seg]
+				var st := k._tool(frond)
+				var u0 := seg / 3.0
+				var u1 := t
+				var v := [[prev - side * prev_w, Vector2(u0, 1)], [q - side * wq, Vector2(u1, 1)], [q + side * wq, Vector2(u1, 0)], [prev + side * prev_w, Vector2(u0, 0)]]
+				for j in [0, 1, 2, 0, 2, 3]:
+					st.set_normal(Vector3.UP)
+					st.set_uv(v[j][1])
+					st.set_color(Color.WHITE)
+					st.add_vertex(v[j][0])
+				prev = q
+				prev_w = wq
+		for i in 4:
+			var a := TAU * i / 4.0
+			k.cbox(m, top + Vector3(cos(a) * 0.2, -0.25, sin(a) * 0.2), Vector3(0.24, 0.26, 0.24), Color(0.35, 0.25, 0.08))
+		k.prism(Mats.flat(bark), p, 0.22, 0.2, 2.0, 5, true)  # trunk collision
 	else:
 		var h := rng.randf_range(2.2, 3.2)
-		k.tube(m, p, p + Vector3(0, h - 0.6, 0), 0.16, bark, 5)
-		k.solid(p + Vector3(0, 1.0, 0), Vector3(0.5, 2.0, 0.5))
-		var leaf: Color = [Color(0.06, 0.5, 0.42), Color(0.2, 0.36, 0.62), Color(0.85, 0.35, 0.2), Color(0.55, 0.68, 0.22)][rng.randi() % 4]
-		var c := p + Vector3(0, h + 2.2, 0)
-		match rng.randi() % 3:
-			0:  # a ball
-				var rings := []
-				for i in 7:
-					var a := -PI * 0.5 + PI * i / 6.0
-					rings.append([c + Vector3(0, sin(a) * 1.7, 0), maxf(0.02, cos(a) * 1.7), maxf(0.02, cos(a) * 1.7), leaf])
-				k.loft(m, rings, 10)
-			1:  # two cones
-				for i in 2:
-					var base := c + Vector3(0, -1.6 + i * 1.3, 0)
-					k.loft(m, [[base, 1.8 - i * 0.5, 1.8 - i * 0.5, leaf.darkened(0.15 * (1 - i))], [base + Vector3(0, 2.0, 0), 0.02, 0.02, leaf]], 7, false, true)
-			_:  # a turned cube
-				k.cbox(m, c, Vector3(2.4, 2.4, 2.4), leaf, Basis.from_euler(Vector3(0.6, rng.randf() * TAU, 0.6)))
+		k.prism(Mats.flat(bark), p, 0.28, 0.18, h + 0.6, 6, true)
+		for i in 3:
+			var a := TAU * i / 3.0 + rng.randf()
+			k.tube(m, p + Vector3(0, h * 0.75, 0), p + Vector3(cos(a) * 1.1, h + 0.8, sin(a) * 1.1), 0.08, bark, 4)
+		var leaves := Mats.foliage("leaves")
+		var shade := Color.WHITE.darkened(rng.randf() * 0.18)
+		var clumps := [Vector3(0, h + 1.9, 0), Vector3(1.1, h + 1.0, 0.3), Vector3(-1.0, h + 1.1, 0.5), Vector3(0.1, h + 0.9, -1.1)]
+		for c in clumps:
+			var o: Vector3 = p + c
+			var r := rng.randf_range(1.2, 1.6)
+			for j in 3:
+				var a := PI * j / 3.0 + rng.randf()
+				var side := Vector3(cos(a), 0, sin(a)) * r
+				var up := Vector3(0, r, 0)
+				k.card(leaves, o - side - up, o + side - up, o + side + up, o - side + up, shade)
+			k.card(leaves, o + Vector3(-r, 0, r), o + Vector3(r, 0, r), o + Vector3(r, 0.1, -r), o + Vector3(-r, 0.1, -r), shade)
 
 func _wild_block(kit: MeshKit, props: MeshKit, o: Vector3) -> void:
 	var n := 8 if detail else 4

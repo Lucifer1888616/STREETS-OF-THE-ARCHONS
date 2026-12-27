@@ -1,4 +1,11 @@
-# Progress (version 0.15)
+# Progress (version 0.16)
+
+## New in 0.16: Dreamcast-style look (replaces the abstract look of 0.12-0.15)
+- Back: the human character models, curved car bodies, painted textures and solid buildings of 0.11.
+- New shading: soft two-tone cel light, saturated clean colour, glossy paint, fine ink outlines.
+- Kept: a light gang tint in the sky. Removed: floating heads and solids, hovering roofs, sculptures.
+- The 0.12-0.13 sections below describe the replaced look.
+
 
 ## New in 0.15: Chapter III polish
 - Cistern guards attack on sight; some are armed. Turning a wheel brings two more.

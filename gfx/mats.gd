@@ -63,78 +63,102 @@ static func _relief(rng: RandomNumberGenerator) -> Image:
 static func _paint(name: String) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name)
+	var lit: Image = null
 	var im: Image
-	var ink: Color = Walls.INK
 	match name:
 		"asphalt", "road_ns", "road_ew":
-			im = _flat_img(256, Color(0.34, 0.29, 0.44))
-			for i in 5:
-				Walls._disc(im, rng.randi_range(40, 216), rng.randi_range(40, 216), rng.randi_range(8, 22), Color(0.36, 0.31, 0.46))
+			im = _img(256, 256, Color(0.215, 0.215, 0.225), 0.035, rng)
+			for i in 14:  # repairs and oil stains
+				var shade := rng.randf_range(-0.018, 0.012)
+				_rect(im, rng.randi_range(0, 220), rng.randi_range(0, 220), rng.randi_range(10, 40), rng.randi_range(8, 30), Color(0.21 + shade, 0.21 + shade, 0.22 + shade))
+			for i in 9:  # wandering cracks
+				var x := rng.randi_range(20, 236)
+				var y := rng.randi_range(0, 200)
+				for j in rng.randi_range(20, 55):
+					x = clampi(x + rng.randi_range(-1, 1), 0, 255)
+					_rect(im, x, mini(255, y + j), 1, 1, Color(0.1, 0.1, 0.11))
 			if name != "asphalt":
-				for y in range(32, 256, 64):
-					Walls._disc(im, 128, y, 7, Color(0.96, 0.72, 0.12))
-				_rect(im, 10, 0, 6, 256, Color(0.93, 0.9, 0.8))
-				_rect(im, 240, 0, 6, 256, Color(0.93, 0.9, 0.8))
+				for y in range(16, 256, 64):
+					_rect(im, 126, y, 5, 36, Color(0.86, 0.69, 0.18))
+				_rect(im, 12, 0, 3, 256, Color(0.74, 0.74, 0.7))
+				_rect(im, 241, 0, 3, 256, Color(0.74, 0.74, 0.7))
 				if name == "road_ew":
 					im.rotate_90(CLOCKWISE)
 		"sidewalk":
-			im = _flat_img(256, Color(0.86, 0.78, 0.66))
-			for i in range(0, 256, 128):
-				_rect(im, i, 0, 4, 256, Color(0.62, 0.45, 0.4))
-				_rect(im, 0, i, 256, 4, Color(0.62, 0.45, 0.4))
-			Walls._disc(im, 64, 64, 9, Color(0.72, 0.34, 0.24))
-		"grass", "forest", "sand", "rock", "dirt":
-			var tones: Dictionary = {"grass": [Color(0.3, 0.6, 0.4), Color(0.22, 0.5, 0.36)], "forest": [Color(0.08, 0.36, 0.34), Color(0.06, 0.27, 0.3)],
-				"sand": [Color(0.93, 0.7, 0.3), Color(0.87, 0.58, 0.24)], "rock": [Color(0.5, 0.42, 0.56), Color(0.4, 0.32, 0.48)],
-				"dirt": [Color(0.66, 0.38, 0.24), Color(0.56, 0.3, 0.22)]}
-			im = _flat_img(256, tones[name][0])
-			for i in 14:
-				var x := rng.randi_range(30, 226)
-				var y := rng.randi_range(10, 196)
-				if name == "sand" or name == "forest":
-					Walls._disc(im, x, y + 20, rng.randi_range(10, 22), tones[name][1])
-				else:
-					Walls._triangle(im, x, y, rng.randi_range(24, 54), rng.randi_range(20, 46), tones[name][1])
+			im = _img(256, 256, Color(0.56, 0.54, 0.5), 0.04, rng)
+			for i in 16:  # odd slabs, gum and stains
+				var shade := rng.randf_range(-0.05, 0.04)
+				_rect(im, rng.randi_range(0, 3) * 64 + 2, rng.randi_range(0, 3) * 64 + 2, 62, 62, Color(0.55 + shade, 0.53 + shade, 0.49 + shade))
+			for i in 60:
+				_disc(im, rng.randi_range(2, 253), rng.randi_range(2, 253), rng.randi_range(1, 2), Color(0.3, 0.29, 0.28))
+			for i in range(0, 256, 64):
+				_rect(im, i, 0, 2, 256, Color(0.37, 0.35, 0.33))
+				_rect(im, 0, i, 256, 2, Color(0.37, 0.35, 0.33))
+				_rect(im, i + 2, 0, 1, 256, Color(0.66, 0.64, 0.6))
+			for i in 5:
+				var x := rng.randi_range(10, 245)
+				var y := rng.randi_range(0, 200)
+				for j in rng.randi_range(20, 50):
+					x = clampi(x + rng.randi_range(-1, 1), 0, 255)
+					_rect(im, x, mini(255, y + j), 1, 1, Color(0.3, 0.28, 0.27))
+		"grass":
+			im = _img(256, 256, Color(0.28, 0.38, 0.17), 0.06, rng)
+			for i in 90:  # thin and lush patches
+				var c := Color(0.42, 0.38, 0.2) if rng.randf() < 0.35 else Color(0.22, 0.34, 0.13)
+				var cx := rng.randi_range(8, 247)
+				var cy := rng.randi_range(8, 247)
+				for j in 60:
+					_rect(im, cx + rng.randi_range(-7, 7), cy + rng.randi_range(-7, 7), 2, 2, c.lightened(rng.randf() * 0.14))
+		"dirt":
+			im = _img(128, 128, Color(0.46, 0.35, 0.22), 0.09, rng)
+		"sand":
+			im = _img(128, 128, Color(0.72, 0.58, 0.37), 0.06, rng)
+		"forest":
+			im = _img(128, 128, Color(0.18, 0.28, 0.13), 0.08, rng)
+		"rock":
+			im = _img(128, 128, Color(0.42, 0.39, 0.37), 0.1, rng)
 		"water":
-			im = _flat_img(128, Color(0.07, 0.36, 0.56))
-			for y in range(8, 128, 32):
-				for x in 128:
-					_rect(im, x, posmod(y + int(sin(x * TAU / 64.0) * 6.0), 128), 1, 5, Color(0.2, 0.62, 0.72))
-		"roof":
-			im = _flat_img(128, Color(0.28, 0.2, 0.34))
+			var fn := FastNoiseLite.new()
+			fn.frequency = 0.07
+			var src := fn.get_seamless_image(128, 128)
+			im = Image.create(128, 128, false, Image.FORMAT_RGB8)
 			for y in 128:
 				for x in 128:
-					if posmod(x + y, 32) < 6:
-						im.set_pixel(x, y, Color(0.36, 0.27, 0.42))
+					var v := src.get_pixel(x, y).r
+					im.set_pixel(x, y, Color(0.08, 0.22 + v * 0.16, 0.3 + v * 0.22))
+		"roof":
+			im = _img(128, 128, Color(0.3, 0.27, 0.26), 0.07, rng)
 		"tile":
-			im = _flat_img(128, Color(0.82, 0.29, 0.18))
-			for y in range(0, 128, 24):
-				_rect(im, 0, y, 128, 5, ink)
-		"metal":
-			im = _flat_img(256, Color(0.5, 0.53, 0.66))
-			for x in range(0, 256, 40):
-				_rect(im, x, 0, 12, 256, Color(0.36, 0.38, 0.54))
-		"temple":
-			im = _flat_img(256, Color(0.92, 0.7, 0.24))
-			for y in range(0, 256, 64):
-				_rect(im, 0, y, 256, 8, ink)
-			for i in 4:
-				var x := 32 + i * 64
-				Walls._disc(im, x, 34, 14, Color(0.08, 0.5, 0.45))
-				Walls._disc(im, x, 34, 5, ink)
-				Walls._triangle(im, x, 80, 40, 36, Color(0.72, 0.2, 0.18))
-				_rect(im, x - 18, 144, 36, 36, Color(0.12, 0.24, 0.58))
-				Walls._disc(im, x, 224, 16, Color(0.93, 0.9, 0.8))
+			im = _img(128, 128, Color(0.56, 0.24, 0.17), 0.05, rng)
+			for y in range(0, 128, 12):
+				_rect(im, 0, y, 128, 2, Color(0.34, 0.13, 0.1))
+		"temple", "metal":
+			var base: Color = Color(0.45, 0.47, 0.5) if name == "metal" else Color(0.78, 0.66, 0.43)
+			im = _img(256, 256, base, 0.04, rng)
+			if name == "metal":
+				for x in range(0, 256, 16):
+					_rect(im, x, 0, 4, 256, base.darkened(0.3))
+					_rect(im, x + 4, 0, 2, 256, base.lightened(0.18))
+				for i in 26:  # rust
+					var x := rng.randi_range(0, 250)
+					_rect(im, x, rng.randi_range(0, 200), rng.randi_range(2, 6), rng.randi_range(10, 56), Color(0.45, 0.24, 0.13))
+			else:
+				for y in range(0, 256, 48):
+					_rect(im, 0, y, 256, 3, base.darkened(0.3))
+				_rect(im, 0, 8, 256, 14, Color(0.1, 0.42, 0.36))
+				_rect(im, 0, 24, 256, 6, Color(0.72, 0.5, 0.14))
+				_rect(im, 0, 234, 256, 12, Color(0.55, 0.2, 0.12))
+				for x in range(12, 248, 22):
+					var y := 60
+					while y < 212:
+						var h := rng.randi_range(6, 16)
+						_rect(im, x + rng.randi_range(0, 4), y, rng.randi_range(4, 12), h, base.darkened(rng.randf_range(0.22, 0.42)))
+						y += h + rng.randi_range(4, 10)
 		"relief":
 			im = _relief(rng)
 		_:
-			im = _flat_img(16, Color.WHITE)
-	return [_tex(im), null]
-
-static func _flat_img(size: int, c: Color) -> Image:
-	var im := Image.create(size, size, false, Image.FORMAT_RGB8)
-	im.fill(c)
-	return im
+			im = _img(16, 16, Color.WHITE, 0.0, rng)
+	return [_tex(im), _tex(lit) if lit != null else null]
 
 ## Textures are shared between tints; walls come in variants named "brick#2".
 static func _painted(name: String) -> Array:
@@ -158,7 +182,7 @@ static func make(tex_name: String, tint := Color.WHITE, glow := 0.0, night_glow 
 	if _mats.has(key):
 		return _mats[key]
 	if _shader == null:
-		_shader = load("res://gfx/shaders/abstract.gdshader")
+		_shader = load("res://gfx/shaders/dream.gdshader")
 	var painted: Array = _painted(tex_name)
 	var m := ShaderMaterial.new()
 	m.shader = _shader
@@ -210,6 +234,59 @@ static func paint() -> ShaderMaterial:
 static func light_pool() -> ShaderMaterial:
 	return _shader_mat("_pool", "res://gfx/shaders/pool.gdshader")
 
+## Alpha-cut foliage cards. kind: "frond", "leaves" or "grass".
+static func foliage(kind: String) -> ShaderMaterial:
+	var key := "_fol_" + kind
+	if _mats.has(key):
+		return _mats[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	var im := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0.14, 0.3, 0.1, 0.0))
+	if kind == "frond":
+		# u runs stem to tip, v across the leaf
+		for x in 128:
+			var t := x / 127.0
+			var half := int(sin(clampf(t * 0.92 + 0.08, 0.0, 1.0) * PI) * 58.0)
+			for y in range(64 - half, 64 + half + 1):
+				var d := absi(y - 64)
+				if posmod(x * 2 - d, 14) < 9 or d < 5:
+					var g := 0.34 + rng.randf_range(-0.05, 0.08) - d * 0.0012
+					im.set_pixel(x, clampi(y, 0, 127), Color(g * 0.5, g, g * 0.28, 1))
+			im.fill_rect(Rect2i(x, 62, 1, 3), Color(0.35, 0.36, 0.12, 1))
+	elif kind == "grass":
+		for i in 46:
+			var x := rng.randi_range(8, 119)
+			var tall := rng.randi_range(40, 120)
+			var lean := rng.randf_range(-0.35, 0.35)
+			for j in tall:
+				var g := 0.24 + j * 0.0022 + rng.randf_range(-0.02, 0.02)
+				var wx := clampi(x + int(lean * j), 0, 125)
+				im.fill_rect(Rect2i(wx, 127 - j, 3 if j < tall / 2 else 2, 1), Color(g * 0.62, g, g * 0.28, 1))
+	else:
+		for i in 260:
+			var c := Vector2(64, 64) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 54.0
+			var g := rng.randf_range(0.24, 0.48) + (64.0 - c.y) * 0.0018
+			var col := Color(g * 0.55, g, g * 0.3, 1)
+			var rx := rng.randi_range(4, 8)
+			for y in range(-rx, rx + 1):
+				var w := int(sqrt(float(rx * rx - y * y)) * 0.7)
+				im.fill_rect(Rect2i(int(c.x) - w, int(c.y) + y, w * 2 + 1, 1), col)
+	return _shader_mat(key, "res://gfx/shaders/foliage.gdshader", {"tex": _tex(im)})
+
+## A fresh PS2 material for a runtime-painted texture (character skins).
+static func textured(tex: Texture2D) -> ShaderMaterial:
+	if _shader == null:
+		_shader = load("res://gfx/shaders/ps2.gdshader")
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter("tex", tex)
+	m.set_shader_parameter("lit_tex", _blank())
+	m.set_shader_parameter("tint", Color.WHITE)
+	m.set_shader_parameter("glow", 0.06)
+	m.set_shader_parameter("night_glow", 0.0)
+	return m
+
 static func glass() -> ShaderMaterial:
 	return _shader_mat("_glass", "res://gfx/shaders/glass.gdshader")
 
@@ -222,6 +299,3 @@ static func prewarm() -> void:
 	for kind in Walls.KINDS:
 		for v in Walls.VARIANTS:
 			_painted("%s#%d" % [kind, v])
-
-static func figure() -> ShaderMaterial:
-	return flat(Color.WHITE, 0.22)
