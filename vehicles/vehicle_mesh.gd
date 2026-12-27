@@ -197,6 +197,13 @@ static func car(k: MeshKit, v: Vehicle) -> void:
 			k.cbox(matte, _flat(x, belt + 0.06, cz + 0.05), Vector3(0.48, 0.14, 0.5), seat)
 			k.cbox(matte, _flat(x, belt + 0.28, cz + 0.34), Vector3(0.48, 0.5, 0.14), seat, Basis(Vector3.RIGHT, -0.2))
 		k.cbox(matte, _flat(0, belt + 0.02, z0 + 0.25), Vector3(w * 0.86, 0.1, 0.28), DARK)
+		v.hips = Vector3(-w * 0.22, belt + 0.23, cz + 0.02)
+		v.seat = v.hips - Vector3(0, 0.56, 0)
+		v.wheel_at = Vector3(-w * 0.22, belt + 0.2, cz - 0.48)
+		for i in 10:
+			var a := TAU * i / 10.0
+			var b := TAU * (i + 1) / 10.0
+			k.tube(matte, v.wheel_at + Vector3(cos(a) * 0.17, sin(a) * 0.15, -sin(a) * 0.05), v.wheel_at + Vector3(cos(b) * 0.17, sin(b) * 0.15, -sin(b) * 0.05), 0.018, DARK, 4)
 	else:
 		var bl := _flat(-bw, belt - 0.02, z0)
 		var br := _flat(bw, belt - 0.02, z0)
@@ -328,6 +335,7 @@ static func _interior(k: MeshKit, v: Vehicle, shape: String, w: float, belt: flo
 	for x in [-0.12, 0.04]:
 		k.cbox(Mats.vglow(), _flat(-w * 0.2 + x, belt + 0.085, z0 + 0.22), Vector3(0.09, 0.025, 0.02), Color(0.5, 0.8, 0.45))
 	var wheel_c := _flat(-w * 0.21, belt + 0.11, z0 + 0.36)
+	v.wheel_at = wheel_c
 	for i in 10:
 		var a := TAU * i / 10.0
 		var b := TAU * (i + 1) / 10.0
@@ -342,6 +350,7 @@ static func _interior(k: MeshKit, v: Vehicle, shape: String, w: float, belt: flo
 			rows.append(z)
 			z += 0.9
 		v.seat = Vector3(-w * 0.26, belt - 0.62, z0 + 0.55)
+	v.hips = v.seat + Vector3(0, 0.56, 0)
 	for z: float in rows:
 		for x in [-w * 0.21, w * 0.21]:
 			k.cbox(m, _flat(x, (belt + back_top) * 0.5 - 0.04, z + 0.16), Vector3(w * 0.3, maxf(0.14, back_top - belt), 0.13), LEATHER, Basis(Vector3.RIGHT, 0.14))
@@ -596,8 +605,14 @@ static func bike(k: MeshKit, v: Vehicle) -> void:
 		v.add_wheel(Vector3(0, r, z), r, 0.08 if pedal else 0.15, "plain")
 	var bar: Vector3 = head + Vector3(0, 0.12, 0.02)
 	if pedal:
-		for side in [-1.0, 1.0]:  # chain ring, pedals and reflectors
-			k.cbox(matte, Vector3(side * 0.16, 0.34 + side * 0.14, 0.05), Vector3(0.14, 0.035, 0.09), DARK)
+		for side in [-1.0, 1.0]:  # pedals are separate so that they can turn
+			var pk := MeshKit.new()
+			pk.cbox(matte, Vector3.ZERO, Vector3(0.14, 0.035, 0.09), DARK)
+			var pedal_node := Node3D.new()
+			v.body_root.add_child(pedal_node)
+			pk.attach(pedal_node, false)
+			pedal_node.position = Vector3(side * 0.16, 0.34 + side * 0.14, 0.05)
+			v.pedals.append(pedal_node)
 		for i in 10:
 			var a := TAU * i / 10.0
 			var b := TAU * (i + 1) / 10.0

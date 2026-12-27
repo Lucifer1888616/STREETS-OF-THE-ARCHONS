@@ -33,6 +33,12 @@ var _skid_t := 0.0
 var seat := Vector3(0, 0.25, 0.1)  # where the driver sits
 var wheelie := 0.0         # nose up (or, braking, tail up) on two wheels
 var wheelie_m := 0.0
+var hips := Vector3.ZERO      # where a car driver's hips rest
+var wheel_at := Vector3.ZERO  # the steering wheel
+var pedals: Array[Node3D] = []
+var _crank := 0.0
+var _posed := ""
+var _foot_down := 1.0   # eases between resting on the ground and on the peg
 var burnout := false
 var tyre_smoke: CPUParticles3D
 var _rider_rest := Vector3.ZERO
@@ -93,6 +99,10 @@ func cam_distance() -> float:
 
 func _model() -> void:
 	var k := MeshKit.new()
+	pedals.clear()
+	hips = Vector3.ZERO
+	wheel_at = Vector3.ZERO
+	_posed = ""
 	bumper = null
 	cracks = null
 	match spec.shape:
@@ -213,15 +223,58 @@ func set_rider(on: bool) -> void:
 			rider_look = Looks.make("police" if spec.category == "Emergency" else "civilian", "")
 			rider.dress(rider_look)
 		rider.position = seat
-		if spec.shape == "open":
-			rider.position = Vector3(-spec.w * 0.22, 0.05, spec.l * 0.08)
-		elif cls() == "bike":
+		if cls() == "bike":
 			rider.position = Vector3(0, 0.25, 0.1)
 		_rider_rest = rider.position
-		rider.animate(0.0, 0.0, "ride" if cls() == "bike" else ("sit" if spec.shape == "open" else "drive"))
+		_posed = ""
+		pose_rider()
 	elif not on and rider != null:
 		rider.queue_free()
 		rider = null
+
+## Put the rider's hips on the seat, hands on the grips or wheel and feet where they belong.
+func pose_rider() -> void:
+	if rider == null or rider.skeleton == null:
+		return
+	var bike := cls() == "bike"
+	var pedal: bool = spec.shape == "pedal"
+	var key := "%.2f|%.2f|%.2f" % [steer, _foot_down, _crank]
+	if key == _posed:
+		return
+	_posed = key
+	var seat_hips: Vector3
+	var hands: Array
+	var feet: Array
+	var lean := 0.08
+	var knees := 0.25
+	if bike:
+		var l: float = spec.l
+		var bar := Vector3(0, 1.12, -l * 0.38 + 0.3)
+		hands = [bar + Vector3(-0.3, 0, 0), bar + Vector3(0.3, 0, 0)]
+		if pedal:
+			seat_hips = Vector3(0, 1.01, 0.24)
+			feet = []
+			for i in 2:
+				var a := _crank + PI * i + PI * 0.5
+				var at := Vector3((i * 2 - 1) * 0.16, 0.34 - sin(a) * 0.14, 0.05 + cos(a) * 0.14)
+				if i < pedals.size():
+					pedals[i].position = at
+				feet.append(at + Vector3(0, 0.1, 0.03))
+			lean = 0.45
+		else:
+			seat_hips = Vector3(0, 0.98, 0.24)
+			feet = [Vector3(-0.25, 0.45, 0.06), Vector3(0.25, 0.45, 0.06)]
+			# a foot down when stopped, knee still bent
+			feet[0] = (feet[0] as Vector3).lerp(Vector3(-0.46, 0.14, -0.2), _foot_down)
+			lean = 0.75 if spec.id == "falcon_superbike" else 0.3
+			knees = 0.45
+	else:
+		seat_hips = hips
+		var turn := Basis(Vector3.BACK, steer * 1.1)
+		hands = [wheel_at + turn * Vector3(-0.16, 0.02, 0.02), wheel_at + turn * Vector3(0.16, 0.02, 0.02)]
+		feet = [hips + Vector3(-0.12, -0.34, -0.66), hips + Vector3(0.12, -0.34, -0.66)]
+	var to_rider := func(p: Vector3) -> Vector3: return (p - _rider_rest) / rider.scale.x
+	rider.seat_pose(to_rider.call(seat_hips), lean, hands.map(to_rider), feet.map(to_rider), knees)
 
 func hurt(amount: float) -> void:
 	if wrecked:
@@ -508,10 +561,12 @@ func _weigh(delta: float) -> void:
 		var rest: Vector3 = joint.get_meta("rest")
 		joint.position.y = rest.y - rest.z * sin(tilt) + (pivot - rest.z) * sin(wheelie) + rest.x * sin(_slope.y)
 		joint.rotation.z = lean if cls() == "bike" else _slope.y
-	if rider != null:
-		rider.position = _rider_rest + Vector3(0, _sus + (pivot - _rider_rest.z) * sin(wheelie) - _rider_rest.z * sin(tilt), 0)
-		rider.rotation.x = tilt + wheelie
-		rider.rotation.z = lean
+	if rider != null:  # the rider goes wherever the body goes
+		rider.transform = body_root.transform * Transform3D(Basis().scaled(rider.scale), _rider_rest)
+		_foot_down = move_toward(_foot_down, 1.0 if absf(speed) < 0.6 and wheelie == 0.0 else 0.0, delta * 4.0)
+		if spec.shape == "pedal":
+			_crank = fposmod(_crank + speed * delta * 1.4, TAU)
+		pose_rider()
 
 func _animate(delta: float) -> void:
 	for i in wheels.size():

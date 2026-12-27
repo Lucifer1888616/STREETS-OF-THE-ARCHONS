@@ -77,6 +77,7 @@ func _ready() -> void:
 	await test_chapter_four()
 	await test_movement()
 	await test_driving_feel()
+	await test_seating()
 	await test_looks()
 	test_bodies()
 	print("\n%d passed, %d failed" % [passes, fails])
@@ -1979,4 +1980,86 @@ func test_driving_feel() -> void:
 	wall.queue_free()
 	bike.queue_free()
 	Game.health = Game.max_health()
+	await quiet()
+
+func test_seating() -> void:
+	print("seating")
+	main.new_game()
+	await quiet()
+	var road := Vector3(-1056, 0.4, 3120)
+	main._place_player(road + Vector3(-6, 0, 0))
+	await frames(10)
+	var bad := []
+	var tried := 0
+	for spec in Game.vehicles:
+		if spec.get("class", "car") not in ["car", "bike"]:
+			continue
+		var v: Vehicle = main.population.spawn_vehicle(spec.id, road, 0.0)
+		v.driver = "player"
+		v.set_rider(true)
+		v.driver = ""
+		var bike: bool = v.cls() == "bike"
+		var bar := Vector3(0, 1.12, -float(spec.l) * 0.38 + 0.3)
+		for i in 2:
+			var want: Vector3 = bar + Vector3((i * 2 - 1) * 0.3, 0, 0) if bike else v.wheel_at + Vector3((i * 2 - 1) * 0.16, 0.02, 0.02)
+			var got: Vector3 = v.rider.transform * v.rider.limb_end(i)
+			if got.distance_to(want) > 0.07:
+				bad.append("%s hand %d off by %.2f" % [spec.id, i, got.distance_to(want)])
+		if bike:
+			for i in 2:
+				var foot: Vector3 = v.rider.transform * v.rider.limb_end(2 + i)
+				var peg := Vector3((i * 2 - 1) * 0.25, 0.45, 0.06)
+				if spec.shape == "pedal":
+					peg = v.pedals[i].position + Vector3(0, 0.1, 0.03)
+				elif i == 0:
+					peg = Vector3(-0.46, 0.14, -0.2)  # parked: one foot down
+				if foot.distance_to(peg) > 0.09:
+					bad.append("%s foot %d off by %.2f" % [spec.id, i, foot.distance_to(peg)])
+		var hip: Vector3 = v.rider.transform * v.rider.skeleton.get_bone_global_pose(0).origin
+		if bike and (hip.y < 0.92 or hip.y > 1.06):
+			bad.append("%s hips at %.2f" % [spec.id, hip.y])
+		tried += 1
+		v.free()
+	check(bad.is_empty(), "riders meet the grips, wheel and pegs of %d vehicles %s" % [tried, str(bad.slice(0, 6))])
+	var bmx: Vehicle = await _ride("grove_bmx", road)
+	var before: Vector3 = bmx.rider.limb_end(2)
+	Input.action_press("move_forward")
+	await frames(20)
+	var moved: Vector3 = bmx.rider.limb_end(2)
+	await frames(9)
+	Input.action_release("move_forward")
+	check(before.distance_to(moved) > 0.03 or moved.distance_to(bmx.rider.limb_end(2)) > 0.03, "legs go round as you pedal")
+	main.exit_vehicle()
+	bmx.queue_free()
+	await frames(10)
+	main.exit_vehicle()
+	await frames(30)
+	main.street.spawn_group("bench", road + Vector3(9, 0, 0))
+	await frames(5)
+	var sitter: NPC = main.street.groups[-1].people[0]
+	var bench: Node3D = sitter.get_children().filter(func(c): return c is Node3D and c.top_level)[0]
+	check(bench.global_basis.is_equal_approx(Basis()), "a bench lies along the pavement, under the people on it")
+	var moto: Vehicle = await _car("ankh_650", road)
+	main._place_player(road + Vector3(-2, 0, 0))
+	await frames(20)
+	main.toggle_vehicle()
+	var swung := false
+	for i in 180:
+		await frames(1)
+		var p: Player = main.player
+		if p.entering != null and p.entering.phase == "in":
+			swung = swung or p.fig.skeleton.get_bone_pose_rotation(9).get_euler().z > 0.6
+		if p.vehicle == moto:
+			break
+	check(swung and main.player.vehicle == moto, "you swing a leg over to mount a motorcycle")
+	main.exit_vehicle()
+	moto.queue_free()
+	await frames(10)
+	var car: Vehicle = await _ride("harbor_saloon", road)
+	var left: Vector3 = car.rider.limb_end(0)
+	car.steer = 1.0
+	car.pose_rider()
+	check(left.distance_to(car.rider.limb_end(0)) > 0.04, "hands turn with the wheel")
+	main.exit_vehicle()
+	car.queue_free()
 	await quiet()

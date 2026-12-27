@@ -78,7 +78,7 @@ func spawn_group(kind: String, at: Vector3) -> Array:
 			var holder := Node3D.new()
 			people[0].add_child(holder)
 			holder.top_level = true
-			holder.global_position = at
+			holder.global_transform = Transform3D(Basis(), at)  # not turned with whoever owns it
 			seat.attach(holder, false)
 		"dance":
 			for i in 3:

@@ -454,7 +454,11 @@ func _climb_in(delta: float) -> void:
 	var seat: Vector3 = v.global_transform * v.seat
 	global_position = (entering.from as Vector3).lerp(seat, k)
 	rotation.y = lerp_angle(rotation.y, v.rotation.y, minf(1.0, delta * 10.0))
-	fig.animate(delta, 0.0, "crouch" if k < 0.6 else "drive")
+	if v.cls() == "bike":  # swing a leg over the saddle
+		fig.roll = k
+		fig.animate(delta, 0.0, "mount")
+	else:
+		fig.animate(delta, 0.0, "crouch" if k < 0.6 else "drive")
 	if k >= 1.0:
 		entering = null
 		world.enter_vehicle(v)

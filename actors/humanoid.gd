@@ -5,11 +5,13 @@ extends Node3D
 const BONES := ["hips", "torso", "head", "arm_l", "fore_l", "arm_r", "fore_r", "leg_l", "shin_l", "leg_r", "shin_r"]
 const PARENT := [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9]
 static var _boxes := {}
+static var _tips := {}    # body -> where the hands and feet are, relative to elbow and knee
 static var _bodies := {}  # look -> [ArrayMesh, Skin]
 # shared so that a crowd reuses a bounded set of painted textures
 
 var skeleton: Skeleton3D
 var gun: MeshInstance3D
+var _tip: Array = []
 var weapon_id := "pistol"
 var stand := 0.94   # hip height when standing
 var phase := 0.0
@@ -244,6 +246,7 @@ func dress(look: Dictionary) -> void:
 		skeleton.set_bone_rest(i, Transform3D(Basis(), local))
 	skeleton.reset_bone_poses()
 	stand = data.joints[0].y
+	_tip = _limb_tips(body_id, data)
 	var key := str(look)
 	if not _bodies.has(key):
 		if _bodies.size() > 400:
@@ -262,6 +265,69 @@ func dress(look: Dictionary) -> void:
 	gun.mesh = Arsenal.mesh(weapon_id)
 	grip.add_child(gun)
 	gun.visible = false
+
+## [hand_l, hand_r, foot_l, foot_r] as offsets from the elbow or knee in the rest pose.
+static func _limb_tips(id: String, d: BodyData) -> Array:
+	if _tips.has(id):
+		return _tips[id]
+	var out := []
+	for bone in [4, 6]:
+		var far := Vector3.ZERO
+		for i in d.pos.size():
+			if d.bones[i * 4] == bone and d.weights[i * 4] >= 0.5 and d.pos[i].distance_to(d.joints[bone]) > far.length():
+				far = d.pos[i] - d.joints[bone]
+		out.append(far * 0.86)  # the grip sits a little short of the fingertips
+	for bone in [8, 10]:
+		var side := -1.0 if bone == 8 else 1.0
+		out.append(Vector3(side * d.ankle.x, d.ankle.y, d.ankle.z) - d.joints[bone])
+	_tips[id] = out
+	return out
+
+## Two-bone reach. Returns where the end lands, which is the target unless it is out of range.
+func _reach(upper: int, root: Vector3, parent_turn: Quaternion, tip: Vector3, target: Vector3, pole: Vector3) -> Vector3:
+	var a := skeleton.get_bone_rest(upper + 1).origin
+	var la := a.length()
+	var lb := tip.length()
+	var line := target - root
+	var d := clampf(line.length(), absf(la - lb) + 0.001, la + lb - 0.001)
+	var dir := line.normalized()
+	var side := (pole - dir * pole.dot(dir)).normalized()
+	var cos_a := clampf((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0)
+	var mid := root + (dir * cos_a + side * sqrt(1.0 - cos_a * cos_a)) * la
+	var end := root + dir * d
+	var q_up := Quaternion(a.normalized(), (mid - root).normalized())
+	var q_low := Quaternion(tip.normalized(), (end - mid).normalized())
+	skeleton.set_bone_pose_rotation(upper, parent_turn.inverse() * q_up)
+	skeleton.set_bone_pose_rotation(upper + 1, q_up.inverse() * q_low)
+	return end
+
+## Sit with hips at a point, hands and feet on others. All points are in this node's space.
+## lean tips the body forward and grows if the hands would not otherwise reach.
+func seat_pose(hips: Vector3, lean: float, hands: Array, feet: Array, knee_out := 0.25) -> void:
+	if skeleton == null:
+		return
+	rotation.x = 0.0
+	skeleton.set_bone_pose_position(0, hips)
+	skeleton.set_bone_pose_rotation(0, Quaternion.IDENTITY)
+	var torso_at := hips + skeleton.get_bone_rest(1).origin
+	var arm := skeleton.get_bone_rest(4).origin.length() + (_tip[1] as Vector3).length()
+	var turn := Quaternion(Vector3.RIGHT, -lean)
+	while lean < 1.1 and (torso_at + turn * skeleton.get_bone_rest(5).origin).distance_to(hands[1]) > arm * 0.94:
+		lean += 0.05
+		turn = Quaternion(Vector3.RIGHT, -lean)
+	skeleton.set_bone_pose_rotation(1, turn)
+	skeleton.set_bone_pose_rotation(2, Quaternion(Vector3.RIGHT, lean * 0.85))  # eyes on the road
+	for i in 2:
+		var out := -1.0 if i == 0 else 1.0
+		var shoulder := torso_at + turn * skeleton.get_bone_rest(3 + i * 2).origin
+		_reach(3 + i * 2, shoulder, turn, _tip[i], hands[i], Vector3(out * 0.7, -1.0, 0.25))
+		var hip_joint := hips + skeleton.get_bone_rest(7 + i * 2).origin
+		_reach(7 + i * 2, hip_joint, Quaternion.IDENTITY, _tip[2 + i], feet[i], Vector3(out * knee_out, 0.35, -1.0))
+
+## Where a hand or foot has ended up, in this node's space (0, 1 hands; 2, 3 feet).
+func limb_end(which: int) -> Vector3:
+	var bone: int = [4, 6, 8, 10][which]
+	return skeleton.get_bone_global_pose(bone) * (_tip[which] as Vector3)
 
 func set_weapon(id: String) -> void:
 	if id != weapon_id and gun != null and id != "fists":
@@ -309,6 +375,14 @@ func animate(delta: float, speed: float, mode := "walk") -> void:
 			arms = [Vector3(-0.3, 0, -0.55), Vector3(0.9, 0, 0.45)]
 			elbows = [0.8, 0.8]
 			torso.x = -0.18
+		"mount":
+			var swing_over := sin(roll * PI)
+			hips.y = stand + swing_over * 0.06
+			torso = Vector3(-0.35 * swing_over, 0, 0.3 * swing_over)
+			legs = [Vector3(0.1, 0, 0), Vector3(-0.5 * swing_over, 0, 1.5 * swing_over)]
+			knees = [-0.1, -1.0 * swing_over]
+			arms = [Vector3(0.9, 0, -0.1), Vector3(0.9, 0, 0.1)]
+			elbows = [0.4, 0.4]
 		"land":
 			hips.y = stand - 0.24
 			torso.x = -0.45

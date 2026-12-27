@@ -1,4 +1,10 @@
-# Progress (version 0.19)
+# Progress (version 0.20)
+
+## New in 0.20: sitting and riding
+- Hands and feet are placed on the grips, steering wheel, pegs and pedals by solving each limb.
+- A foot comes down when a motorcycle stops; pedals turn; passengers sit properly.
+- Leg swing when mounting a motorcycle. Fixed benches being drawn sideways through their sitters.
+
 
 ## New in 0.19: driving
 - Cars squat, dive, roll, bounce on landing and tilt with the ground.

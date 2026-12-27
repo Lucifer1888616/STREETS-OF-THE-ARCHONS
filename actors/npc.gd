@@ -241,7 +241,7 @@ func _ride(delta: float) -> void:
 	if ride.cls() == "bike":
 		local = Vector3(0, 0.3, 0.55)
 	global_transform = Transform3D(Basis(Vector3.UP, ride.rotation.y), ride.global_transform * local)
-	fig.animate(delta, 0.0, "sit" if ride.cls() == "bike" else "drive")
+	_sit(local)
 	cooldown = maxf(0.0, cooldown - delta)
 	var foe: NPC = world.nearest_hostile(global_position, 28.0)
 	fig.gun.visible = foe != null and armed
@@ -251,6 +251,23 @@ func _ride(delta: float) -> void:
 		world.tracer(global_position + Vector3(0, 1.2, 0), foe.global_position + Vector3(0, 1.1, 0))
 		if randf() < 0.5:
 			world.damage(foe, damage + 6.0, self)
+
+## Passengers: arms round the rider on a motorcycle, hands in the lap in a car.
+func _sit(local: Vector3) -> void:
+	var seat_hips: Vector3
+	var hands: Array
+	var feet: Array
+	if ride.cls() == "bike":
+		seat_hips = Vector3(0, 1.01, 0.54)
+		hands = [Vector3(-0.17, 1.2, 0.3), Vector3(0.17, 1.2, 0.3)]
+		feet = [Vector3(-0.24, 0.5, 0.48), Vector3(0.24, 0.5, 0.48)]
+	else:
+		seat_hips = Vector3(local.x, ride.hips.y, local.z)
+		hands = [seat_hips + Vector3(-0.14, 0.08, -0.3), seat_hips + Vector3(0.14, 0.08, -0.3)]
+		feet = [seat_hips + Vector3(-0.12, -0.34, -0.56), seat_hips + Vector3(0.12, -0.34, -0.56)]
+	var to_fig := func(p: Vector3) -> Vector3: return (p - local) / fig.scale.x
+	fig.gun.visible = fig.gun.visible and ride.cls() != "bike"
+	fig.seat_pose(to_fig.call(seat_hips), 0.12 if ride.cls() == "bike" else 0.04, hands.map(to_fig), feet.map(to_fig), 0.4)
 
 func board_ride(v: Vehicle, slot: int) -> void:
 	ride = v
