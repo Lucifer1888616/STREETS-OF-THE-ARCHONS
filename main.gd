@@ -21,6 +21,7 @@ var vault: Vault
 var studio: Studio
 var lab: Lab
 var archive: Archive
+var contacts := {}
 var lattice: Lattice
 var sky_war: SkyWar
 var skids: SkidMarks
@@ -267,11 +268,44 @@ func _make_givers() -> void:
 		givers[id] = n
 	_position_givers()
 
+## Side contacts stand a few steps from their place while they have work for you.
+func _update_contacts() -> void:
+	var offers := missions.side_offers() if Game.mission_active == "" else []
+	var wanted := {}
+	for m in offers:
+		if m.contact != "Master Sean":  # he is already in his garage
+			wanted[m.contact] = m.start
+	for name in contacts.keys():
+		var alive: bool = is_instance_valid(contacts[name])  # a reload clears the streets
+		if not alive or not wanted.has(name):
+			if alive:
+				contacts[name].queue_free()
+			contacts.erase(name)
+	for name in wanted:
+		if contacts.has(name):
+			continue
+		# a few steps to the side; at the jetty that means back up on the shore
+		var p: Vector2 = MapData.place(wanted[name]).pos + (Vector2(6.0, -22.0) if wanted[name] == "dock" else Vector2(6.0, 3.0))
+		var n: NPC = population.spawn_npc(Vector3(p.x, maxf(0.0, MapData.height(p.x, p.y)) + 0.1, p.y), "civilian")
+		n.kind = "story"
+		n.state = "idle"
+		n.mission_tag = "contact"
+		n.name_tag(name, Color(0.55, 0.85, 1.0))
+		contacts[name] = n
+
+## The side job on offer where you are standing, or nothing.
+func offer_here(pos: Vector3) -> Dictionary:
+	for m in missions.side_offers():
+		var n = givers.sean if m.contact == "Master Sean" else contacts.get(m.contact)
+		if n != null and is_instance_valid(n) and pos.distance_to(n.global_position) < 3.5:
+			return m
+	return {}
+
 func _position_givers() -> void:
 	var m := missions.next_available() if Game.mission_active == "" else missions.mission(Game.mission_active)
 	for id in givers:
 		var place := "temple" if id == "jacob" else "garage"
-		if not m.is_empty() and m.giver == id:
+		if not m.is_empty() and m.get("giver", "") == id:
 			place = m.start
 		var p: Vector2 = MapData.place(place).pos
 		var off := Vector3(2.5, 0.4, 0.0) if id == "jacob" else Vector3(-2.5, 0.4, 0.0)
@@ -855,6 +889,10 @@ func _find_context() -> Array:
 		var m := missions.next_available()
 		if not m.is_empty() and pos.distance_to(givers[m.giver].global_position) < 3.5:
 			return ["Start mission: %s" % m.title, func(): missions.start(m.id)]
+	if Game.mission_active == "" and player.vehicle == null:
+		var job := offer_here(pos)
+		if not job.is_empty():
+			return ["%s: %s" % [job.contact, job.title], func(): missions.start(job.id)]
 	for d in Game.territories:
 		var bp := territory.banner_pos(d)
 		if Game.territories[d].owner != "brotherhood" and flat.distance_to(Vector2(bp.x, bp.z)) < 5.0:
@@ -1275,6 +1313,8 @@ func _process(delta: float) -> void:
 	_radio(delta)
 
 func _update_marker() -> void:
+	if Engine.get_process_frames() % 30 == 0:
+		_update_contacts()
 	var m = activities.marker if activities.marker != null else missions.marker
 	if m == null and territory.active != "":
 		m = territory.banner_pos(territory.active)

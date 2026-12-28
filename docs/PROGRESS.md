@@ -1,4 +1,11 @@
-# Progress (version 0.24)
+# Progress (version 0.25)
+
+## New in 0.25: side stories
+- Seven contacts with three missions each, unlocked as the main story advances: 70 missions in all.
+- Races against a rival driver, and deliveries that fail if the vehicle is battered.
+- Every side mission is completed by an automated player that skips the travelling; no person has
+  played them, so timers, rival speeds and fight sizes are untuned.
+
 
 ## New in 0.24: Chapter VIII, "The Seven-Armed Revelation", and the endings
 - Six missions (m44-m49): a seven-site pilgrimage, AION-7, three anchors, the seven thrones, a
@@ -8,7 +15,6 @@
 - The campaign is complete from start to finish in automated play. No person has played it through.
 
 ## What is still missing against the brief
-- About 21 of the roughly 70 missions.
 - Testing on real hardware, frame rate included, and difficulty tuning by a person.
 - A canon review of the game's own story inventions (docs/CANON.md).
 

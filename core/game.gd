@@ -29,6 +29,7 @@ var ammo := {}           # weapon id -> rounds
 var outfit := "street"
 var owned_outfits := ["street"]
 var missions_done: Array = []
+var side_missions: Array = []
 var mission_active := ""
 var mission_step := 0
 var flags := {}
@@ -45,6 +46,7 @@ func _ready() -> void:
 	factions = _load_json("res://data/factions.json", {})
 	vehicles = _load_json("res://data/vehicles.json", [])
 	missions = _load_json("res://data/missions.json", [])
+	side_missions = _load_json("res://data/sidemissions.json", [])
 	manuscripts = _load_json("res://data/manuscripts.json", [])
 	radio = _load_json("res://data/radio.json", [])
 	new_game()

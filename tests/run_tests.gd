@@ -79,6 +79,7 @@ func _ready() -> void:
 	await test_chapter_six()
 	await test_chapter_seven()
 	await test_chapter_eight()
+	await test_side_stories()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2714,4 +2715,173 @@ func test_chapter_eight() -> void:
 	main.interact()
 	await frames(3)
 	check(ms.next_available().id == "m49", "and take another road")
+	await quiet()
+
+## Carry out whatever the current step asks, much as a player would but without the walking.
+func _solve_step() -> void:
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	var step: Dictionary = ms.step
+	var craft: Vehicle = p.vehicle
+	Game.health = Game.max_health()
+	match step.type:
+		"talk":
+			await skip_dialogue()
+		"enter_vehicle":
+			if craft != null:
+				main.exit_vehicle()
+				await frames(30)
+			await _board(step.vehicle)
+		"goto", "collect":
+			var at: Vector3 = ms.marker
+			if not step.get("vehicle", false) and craft != null:
+				main.exit_vehicle()
+				await frames(30)
+				if craft.cls() in ["heli", "space"]:
+					await frames(60)
+			await _goto(at)
+		"carry", "gates", "race", "rings":
+			if p.vehicle != null:
+				p.vehicle.global_position = ms.marker + Vector3(0, 0.3, 0)
+				p.vehicle.velocity = Vector3.ZERO
+				p.vehicle.speed = 0.0
+				p.vehicle.health = 100.0
+			await frames(6)
+		"defeat", "survive", "phantoms", "boss":
+			if step.type == "survive":
+				main._place_player(ms.marker + Vector3(0, 0.3, 0))
+			await _clear_guards()
+		"evacuate":
+			await _end_battle()
+			for n in ms.evacuees.duplicate():
+				if is_instance_valid(n) and not n.has_meta("sent"):
+					ms.send_to_safety(n)
+			for i in 2400:
+				await get_tree().physics_frame
+				if ms.step.get("type") != "evacuate":
+					break
+		"convoy":
+			for i in 14000:
+				await get_tree().physics_frame
+				if ms.step.get("type") != "convoy" or not is_instance_valid(ms.truck):
+					break
+				p.global_position = ms.truck.global_position + Vector3(0, 0.3, 6)
+				p.velocity = Vector3.ZERO
+				Game.health = Game.max_health()
+				if i % 300 == 299:
+					for f in ms._foes:
+						if is_instance_valid(f) and f.alive():
+							f.hurt(999.0, p)
+		"chase":
+			main.damage(ms.quarry, 130.0, p)
+			await frames(10)
+		"paint":
+			for i in int(step.count):
+				for spot in main.sigils.spots:
+					if not main.sigils.painted(spot.id):
+						var flags: Array = Game.flags.get("sigils", [])
+						flags.append(spot.id)
+						Game.flags["sigils"] = flags
+						break
+			await frames(5)
+		"activate":
+			for i in 3:
+				ms.turn_valve(i)
+				await frames(3)
+		"memories":
+			for site in ms._sites():
+				main._place_player(site + Vector3(0, 0.3, 28.0 if step.has("places") else 1.8))
+				await frames(8)
+				await skip_dialogue()
+				await frames(5)
+		"drones":
+			await _shoot_down(p.vehicle)
+		_:
+			await frames(5)
+
+func test_side_stories() -> void:
+	print("side stories")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	check(Game.side_missions.size() == 21 and ms.side_offers().is_empty(), "21 side jobs, none before the story starts")
+	var ids := {}
+	var sound := true
+	for m in Game.side_missions:
+		ids[m.id] = true
+		sound = sound and not MapData.place(m.start).is_empty() and not ms.mission(m.after).is_empty()
+	check(ids.size() == 21 and sound, "each has its own id, a real place and a real point in the story")
+	var reachable := Game.side_missions.all(func(m):
+		for i in m.steps.size():
+			if m.steps[i].type == "chase" and (i == 0 or not m.steps.slice(0, i).any(func(x): return x.type == "goto")):
+				return false
+		return true)
+	check(reachable, "no side job starts a chase before taking you to the car")
+	for m in Game.missions:
+		Game.missions_done.append(m.id)
+	check(ms.side_offers().size() == 7, "seven contacts have work")
+	main._update_contacts()
+	await frames(10)
+	check(main.contacts.size() == 6, "six of them waiting at their own places, and Sean at his")
+	check(main.contacts.values().all(func(n): return n.global_position.y > MapData.WATER_Y - 0.2), "none of them standing in the sea")
+	var before: int = Game.missions_done.size()
+	var finished := 0
+	for m in Game.side_missions:
+		Game.money = 1000
+		main._update_contacts()
+		await frames(5)
+		if main.player.vehicle != null:
+			main.exit_vehicle()
+			await frames(90)
+		var who: NPC = main.givers.sean if m.contact == "Master Sean" else main.contacts.get(m.contact)
+		if m.contact == "Master Sean":
+			main._position_givers()
+		main._place_player(who.global_position + Vector3(1.6, 0.3, 0))
+		await frames(12)
+		var here: Array = main._find_context()
+		check(not here.is_empty() and here[0].ends_with(m.title), "%s offers \"%s\" %s" % [m.contact, m.title, str(here[0] if not here.is_empty() else "")])
+		ms.start(m.id)
+		await frames(5)
+		var guard := 0
+		while Game.mission_active == m.id and guard < 80:
+			guard += 1
+			await _solve_step()
+			await frames(4)
+		var ok: bool = Game.missions_done.has(m.id)
+		check(ok, "%s can be finished (stopped at %s)" % [m.id, "-" if ok else str(ms.step.get("type"))])
+		if ok:
+			finished += 1
+		else:
+			ms.fail("test")
+			Game.missions_done.append(m.id)
+		if main.hud.in_dialogue():
+			await skip_dialogue()
+		await quiet()
+	check(finished == 21 and Game.missions_done.size() == before + 21 and ms.side_offers().is_empty(), "all side stories told (%d)" % finished)
+	# a race can be lost, and a load ruined
+	main.new_game()
+	await quiet()
+	for m in Game.missions:
+		Game.missions_done.append(m.id)
+	Game.missions_done.append("s_sean1")
+	ms.start("s_sean2")
+	await skip_dialogue()
+	await frames(5)
+	var racer: Vehicle = await _board("boardwalk_buggy")
+	for i in 9000:
+		await get_tree().physics_frame
+		if Game.mission_active == "":
+			break
+	check(racer != null and Game.mission_active == "", "sit still and the rival wins")
+	main.exit_vehicle()
+	await quiet()
+	Game.missions_done.erase("s_sean1")
+	ms.start("s_sean1")
+	await skip_dialogue()
+	await frames(5)
+	var load_car: Vehicle = await _board("harbor_saloon")
+	load_car.hurt(40.0)
+	await frames(8)
+	check(Game.mission_active == "", "wreck the load and the job fails")
+	main.exit_vehicle()
 	await quiet()

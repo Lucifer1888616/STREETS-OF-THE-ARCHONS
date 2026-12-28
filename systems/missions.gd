@@ -36,6 +36,9 @@ var lost := 0
 var truck: Vehicle
 var travelled := 0.0
 var _ambushes := 0
+var rival: Vehicle
+var rival_run := 0.0
+var cargo: Vehicle         # the vehicle whose condition a delivery is judged by
 var guest: NPC             # someone who has come to speak
 var craft: Vehicle         # the craft a flying step depends on
 var heard: Array = []      # memories: which Wardens you have listened to
@@ -65,10 +68,22 @@ static func entry_of(room: String) -> Vector3:
 	return room_at(room, {"studio": Studio.ENTRY, "lab": Lab.ENTRY, "archive": Archive.ENTRY, "lattice": Lattice.ENTRY}.get(room, Vault.ENTRY))
 
 func mission(id: String) -> Dictionary:
-	for m in Game.missions:
+	for m in Game.missions + Game.side_missions:
 		if m.id == id:
 			return m
 	return {}
+
+## The next unfinished job of each contact whose story has got that far.
+func side_offers() -> Array:
+	var out := []
+	var seen := {}
+	for m in Game.side_missions:
+		if seen.has(m.strand) or Game.missions_done.has(m.id):
+			continue
+		seen[m.strand] = true
+		if Game.missions_done.has(m.after):
+			out.append(m)
+	return out
 
 func next_available() -> Dictionary:
 	for m in Game.missions:
@@ -126,6 +141,10 @@ func objective() -> String:
 		"battle": text += "  %d left" % _enemies()
 		"evacuate": text += "  saved %d  lost %d" % [saved, lost]
 		"convoy": text += "  %d%%" % int(travelled / maxf(1.0, _route_length()) * 100.0)
+		"race": text += "  gate %d/%d" % [round_no + 1, step.points.size()]
+		"carry":
+			if cargo != null and is_instance_valid(cargo):
+				text += "  condition %d%%" % int(maxf(0.0, cargo.health))
 		"gates": text += "  gate %d/%d" % [round_no + 1, step.points.size()]
 		"discern": text += "  %d/%d" % [round_no, int(step.rounds)]
 		"lamps": text += "  round %d/%d%s" % [round_no + 1, step.rounds.size(), "  watch" if _show_t > 0.0 else "  %d/%d" % [entered, sequence.size()]]
@@ -154,6 +173,11 @@ func _clear_step() -> void:
 		truck.driver = ""
 		truck.ambient = true
 	truck = null
+	if rival != null and is_instance_valid(rival):
+		rival.driver = ""
+		rival.ambient = true
+	rival = null
+	cargo = null
 	for c in copies:
 		if is_instance_valid(c):
 			c.queue_free()
@@ -394,6 +418,13 @@ func _enter_step() -> void:
 			_gather(int(step.count))
 		"convoy":
 			_load_truck()
+		"race":
+			_line_up()
+		"carry":
+			marker = pos_of(step)
+			cargo = world.player.vehicle
+			if cargo != null:
+				cargo.health = 100.0
 		"memories":
 			heard.clear()
 			marker = _sites()[0]
@@ -452,6 +483,8 @@ func _complete(m: Dictionary) -> void:
 	Game.say("MISSION COMPLETE: %s  +$%d" % [m.title, int(m.reward)])
 	world.hud.banner("MISSION PASSED", "%s    +$%d    RESPECT +" % [m.title, int(m.reward)], Color(0.98, 0.8, 0.3))
 	Game.story_event.emit(m.id)
+	if m.get("side", false):
+		return
 	var following := next_available()
 	if following.is_empty() or int(following.chapter) != int(m.chapter):
 		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid", 6: "Beyond the Terran Veil", 7: "War of the Four Banners", 8: "The Seven-Armed Revelation"}
@@ -728,6 +761,16 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 			_shepherd()
 		"convoy":
 			_drive_truck(delta)
+		"race":
+			_run_race(delta, pos)
+		"carry":
+			if cargo == null:
+				cargo = world.player.vehicle
+			if cargo != null:
+				if not is_instance_valid(cargo) or cargo.wrecked or cargo.health < float(step.keep) * 100.0:
+					fail("the load was ruined")
+				elif world.player.vehicle == cargo and flat_distance(pos, marker) < float(step.radius):
+					_advance()
 		"memories":
 			var sites := _sites()
 			var reach := 34.0 if step.has("places") else 3.0
@@ -1271,3 +1314,50 @@ func can_reconsider() -> bool:
 func reconsider() -> void:
 	Game.missions_done.erase("m49")
 	Game.say("Sit with it again. Find Sir Jacob at the Temple.")
+
+# ---- races ----
+
+func _line_up() -> void:
+	round_no = 0
+	rival_run = -2.0  # a breath before they pull away
+	var from: Vector3 = world.player.global_position
+	var first := pos_of({"pos": step.points[0]})
+	var dir := first - from
+	var at := from + Vector3(-dir.z, 0, dir.x).normalized() * 3.5
+	rival = world.population.spawn_vehicle(step.rival, at, atan2(-dir.x, -dir.z), Color(0.7, 0.1, 0.1))
+	rival.driver = "convoy"
+	rival.ambient = false
+	rival.set_rider(true)
+	rival.set_meta("mission", true)
+	rival.set_meta("from", at)
+	marker = first
+
+func _run_race(delta: float, pos: Vector3) -> void:
+	if world.player.vehicle != null and flat_distance(pos, marker) < 13.0:
+		Audio.sfx("chime")
+		round_no += 1
+		if round_no >= step.points.size():
+			Game.say("You win.")
+			_advance()
+			return
+		marker = pos_of({"pos": step.points[round_no]})
+	if rival == null or not is_instance_valid(rival):
+		return
+	rival_run += delta
+	if rival_run <= 0.0:
+		return
+	var left := rival_run * float(step.speed)
+	var a: Vector3 = rival.get_meta("from")
+	for i in step.points.size():
+		var b := pos_of({"pos": step.points[i]})
+		var leg := flat_distance(a, b)
+		if left <= leg:
+			var at := a.lerp(b, left / maxf(leg, 0.01))
+			at.y = maxf(MapData.height(at.x, at.z), 0.0) + 0.05
+			rival.global_position = at
+			rival.rotation.y = lerp_angle(rival.rotation.y, atan2(-(b.x - a.x), -(b.z - a.z)), minf(1.0, delta * 5.0))
+			rival.speed = float(step.speed)
+			return
+		left -= leg
+		a = b
+	fail("the rival finished first")

@@ -140,6 +140,9 @@ func _draw() -> void:
 		if is_instance_valid(e) and e.alive():
 			var at: Vector2 = T.call(Vector2(e.global_position.x, e.global_position.z))
 			draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color.WHITE if not e.has_meta("sent") else Color(0.5, 1.0, 0.6))
+	if Game.mission_active == "":
+		for job in world.missions.side_offers():
+			icon.call(MapData.place(job.start).pos, "?", Color(0.55, 0.85, 1.0))
 	if world.missions.step.has("places"):
 		for i in world.missions.step.places.size():
 			if not world.missions.heard.has(i):

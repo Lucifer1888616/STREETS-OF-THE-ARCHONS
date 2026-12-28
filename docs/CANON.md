@@ -72,3 +72,8 @@ the design brief.
 Invented here: that Min-Hapi is herself a conditioned manifestation who says she arose from water,
 grain, human gratitude and older things, and declines to rule; each throne's speech; NULL-THRONE
 saying it cannot settle what made us; NEXUS-PRIME's offer and bodily form; and all five endings.
+
+## Side stories (game-original)
+Mother Nefer, Coach Amun, Rosa Ibe, Captain Oru, Pilot Sefa and every side mission are inventions of
+this game. The Thalassari are an Amphibinoid subspecies in the books; a nursery of theirs off the Sun
+Coast is invented here.
