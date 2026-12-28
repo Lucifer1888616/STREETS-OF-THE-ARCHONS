@@ -1,4 +1,11 @@
-# Progress (version 0.26)
+# Progress (version 0.27)
+
+## New in 0.27: cheaper to draw
+- Paint tints are baked into vertex colours and street furniture shares its block's mesh; captured
+  frames match the old ones. Measured street views went from about 910-1050 draw calls to 670-810.
+- Wheels stop drawing beyond 120 m.
+- Frame rate on real hardware is still unmeasured; `tests/perf.tscn` reports draw costs.
+
 
 ## New in 0.26
 - Retry a failed or lost mission with one key (Y), or from the new Mission log in the pause menu.

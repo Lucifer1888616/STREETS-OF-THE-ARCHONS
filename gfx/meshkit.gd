@@ -163,11 +163,29 @@ func solid(centre: Vector3, size: Vector3) -> void:
 			faces.append(p.call(q[i][0], q[i][1], q[i][2]))
 
 func build() -> ArrayMesh:
-	var mesh := ArrayMesh.new()
+	var merged := {}  # material actually used -> vertex arrays
 	for m: Material in _st:
-		var s: SurfaceTool = _st[m]
-		s.commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+		var arr: Array = (_st[m] as SurfaceTool).commit_to_arrays()
+		var use: Material = m
+		if Mats.bake.has(m):
+			use = Mats.bake[m][0]
+			var tint: Color = Mats.bake[m][1]
+			var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+			for i in cols.size():
+				cols[i] = cols[i] * tint
+			arr[Mesh.ARRAY_COLOR] = cols
+		if not merged.has(use):
+			merged[use] = arr
+			continue
+		var into: Array = merged[use]
+		for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]:
+			var joined = into[slot]
+			joined.append_array(arr[slot])
+			into[slot] = joined
+	var mesh := ArrayMesh.new()
+	for use: Material in merged:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, merged[use])
+		mesh.surface_set_material(mesh.get_surface_count() - 1, use)
 	return mesh
 
 ## Adds the mesh (and static collision) as children of parent.

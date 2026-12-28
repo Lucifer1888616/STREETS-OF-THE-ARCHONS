@@ -81,6 +81,7 @@ func _ready() -> void:
 	await test_chapter_eight()
 	await test_side_stories()
 	await test_retry()
+	await test_draw_budget()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2972,3 +2973,22 @@ func test_retry() -> void:
 			break
 	check(ms.redo_time <= 0.0 and ms.redo_id() == "m38", "the prompt fades; the log still remembers")
 	await quiet()
+
+func test_draw_budget() -> void:
+	print("drawing cost")
+	main.new_game()
+	await quiet()
+	for at in [Vector3(-960, 0.4, 2976), Vector3(96, 0.4, 3072), Vector3(2880, 0.4, -2688)]:
+		main._place_player(at)
+		await frames(5)
+		var total := 0
+		var tinted := 0
+		var blocks := 0
+		for ch in main.streamer.chunks.values():
+			blocks += 1
+			for mi in ch.find_children("*", "MeshInstance3D", true, false):
+				for i in mi.mesh.get_surface_count():
+					total += 1
+					tinted += 1 if Mats.bake.has(mi.mesh.surface_get_material(i)) else 0
+		var each := float(total) / maxf(1.0, blocks)
+		check(each < 17.0 and tinted == 0, "city blocks share materials (%.1f draws each, %d loose tints)" % [each, tinted])

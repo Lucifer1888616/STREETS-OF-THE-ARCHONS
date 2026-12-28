@@ -162,6 +162,7 @@ func add_wheel(pos: Vector3, r: float, width: float, style: String) -> void:
 	var spin := Humanoid.joint(j, Vector3.ZERO)
 	var mi := MeshInstance3D.new()
 	mi.mesh = VehicleMesh.wheel(r, width, style)
+	mi.visibility_range_end = 120.0  # a few pixels by then, and four draws a car
 	spin.add_child(mi)
 	wheels.append(spin)
 

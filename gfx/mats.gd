@@ -6,6 +6,8 @@ static var _mats := {}
 static var _shader: Shader
 static var _black: ImageTexture
 static var _sheets := {}
+## Tinted materials that a mesh can do without: material -> [untinted material, tint].
+static var bake := {}
 
 static func _img(w: int, h: int, base: Color, noise: float, rng: RandomNumberGenerator) -> Image:
 	var im := Image.create(w, h, false, Image.FORMAT_RGB8)
@@ -195,6 +197,9 @@ static func make(tex_name: String, tint := Color.WHITE, glow := 0.0, night_glow 
 		m.set_shader_parameter("lit_tex", painted[0])
 		m.set_shader_parameter("night_glow", night_glow)
 	_mats[key] = m
+	# a plain tint can live in the vertex colours instead, so that neighbours share one draw
+	if glow == 0.0 and tint != Color.WHITE and tint.a == 1.0 and maxf(tint.r, maxf(tint.g, tint.b)) <= 1.0:
+		bake[m] = [make(tex_name, Color.WHITE, glow, night_glow), tint]
 	return m
 
 ## Flat colour material (characters, cars, props).

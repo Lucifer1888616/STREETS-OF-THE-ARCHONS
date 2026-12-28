@@ -22,7 +22,8 @@ func build(c: Vector2i, full: bool) -> void:
 	detail = full
 	var o := origin_of(c)
 	var kit := MeshKit.new()
-	var props := MeshKit.new()
+	# street furniture shares the block's mesh when it is close enough to be built at all
+	var props := kit if full else MeshKit.new()
 	var mid := o + Vector3(MapData.CHUNK, 0, MapData.CHUNK) * 0.5
 	var urban := false
 	for bx in 2:
@@ -36,8 +37,6 @@ func build(c: Vector2i, full: bool) -> void:
 				_wild_block(kit, props, bo)
 	_highways(kit, o)
 	kit.attach(self, full)
-	if full:
-		props.attach(self, true)
 	_water(mid, o, urban)
 
 func _ground(kit: MeshKit, x0: float, z0: float, x1: float, z1: float, y: float, mat: Material, tile: float, collide := true) -> void:
