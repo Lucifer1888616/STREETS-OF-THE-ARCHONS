@@ -304,6 +304,9 @@ func _physics_process(delta: float) -> void:
 		shove = shove.move_toward(Vector3.ZERO, delta * 14.0)
 	if on_fire and not wrecked:
 		hurt(delta * 3.0)
+	if driver == "convoy" and not wrecked:  # moved along its route by the mission
+		_animate(delta)
+		return
 	if driver == "player" and not wrecked and Input.is_action_just_pressed("horn"):
 		world.honk(self)
 	if driver == "player" and not wrecked and not world.player.frozen:

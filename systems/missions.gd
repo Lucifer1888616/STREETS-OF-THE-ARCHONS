@@ -29,6 +29,13 @@ var sequence: Array = []   # lamps: the order to repeat
 var entered := 0
 var _show_t := 0.0
 var _swaps := 0
+var fighters: Array = []    # both sides of a street battle
+var evacuees: Array = []
+var saved := 0
+var lost := 0
+var truck: Vehicle
+var travelled := 0.0
+var _ambushes := 0
 var guest: NPC             # someone who has come to speak
 var craft: Vehicle         # the craft a flying step depends on
 var heard: Array = []      # memories: which Wardens you have listened to
@@ -113,6 +120,9 @@ func objective() -> String:
 					text += "  (%s %d m)" % ["up" if rise > 0.0 else "down", int(absf(rise))]
 		"drones": text += "  %d left" % world.sky_war.drones.size()
 		"memories": text += "  %d/5" % heard.size()
+		"battle": text += "  %d left" % _enemies()
+		"evacuate": text += "  saved %d  lost %d" % [saved, lost]
+		"convoy": text += "  %d%%" % int(travelled / maxf(1.0, _route_length()) * 100.0)
 		"gates": text += "  gate %d/%d" % [round_no + 1, step.points.size()]
 		"discern": text += "  %d/%d" % [round_no, int(step.rounds)]
 		"lamps": text += "  round %d/%d%s" % [round_no + 1, step.rounds.size(), "  watch" if _show_t > 0.0 else "  %d/%d" % [entered, sequence.size()]]
@@ -132,6 +142,15 @@ func _clear_step() -> void:
 		if is_instance_valid(f):
 			f.mission_tag = ""  # leftovers despawn like anyone else
 	_foes.clear()
+	for f in fighters + evacuees:
+		if is_instance_valid(f):
+			f.mission_tag = ""
+	fighters.clear()
+	evacuees.clear()
+	if truck != null and is_instance_valid(truck):
+		truck.driver = ""
+		truck.ambient = true
+	truck = null
 	for c in copies:
 		if is_instance_valid(c):
 			c.queue_free()
@@ -221,7 +240,7 @@ func _enter_step() -> void:
 			if quarry != null and is_instance_valid(quarry):
 				at = quarry.global_position + quarry.global_transform.basis.x * -3.0
 			at.y = maxf(MapData.height(at.x, at.z), 0.0) + 0.4
-			if indoors(step):
+			if indoors(step) or step.has("pos"):
 				at = pos_of(step)
 			boss = world.population.spawn_npc(at, "gang", step.faction)
 			boss.mission_tag = "mission"
@@ -240,7 +259,10 @@ func _enter_step() -> void:
 				_make_doubles()
 		"talk":
 			_busy = true
-			Game.dialogue_requested.emit(step.lines, _advance)
+			var lines: Array = step.lines
+			if step.has("flag") and Game.flags.has(step.flag):  # what you chose earlier is remembered
+				lines = step.variants[clampi(int(Game.flags[step.flag]), 0, step.variants.size() - 1)]
+			Game.dialogue_requested.emit(lines, _advance)
 		"choice":
 			_busy = true
 			world.show_choice(step, _chosen)
@@ -353,6 +375,15 @@ func _enter_step() -> void:
 				world.sky_war.spawn(c + Vector3(cos(a) * 40.0, 0, sin(a) * 40.0))
 			marker = c
 			_repair()
+		"battle":
+			marker = pos_of(step)
+			_muster()
+		"evacuate":
+			marker = pos_of(step)
+			_muster()
+			_gather(int(step.count))
+		"convoy":
+			_load_truck()
 		"memories":
 			heard.clear()
 			marker = Archive.at(Archive.PILLARS[0])
@@ -387,6 +418,8 @@ func _complete(m: Dictionary) -> void:
 	_dismiss_guest()
 	if m.id == "m19":
 		Game.set_turf("redwater", "brotherhood")
+	if m.id == "m43":
+		Game.set_turf("downtown", "brotherhood")
 	if m.id == "m31":
 		Game.set_turf("ashlands", "brotherhood")
 		Game.set_turf("ironworks", "brotherhood")
@@ -405,8 +438,8 @@ func _complete(m: Dictionary) -> void:
 	Game.story_event.emit(m.id)
 	var following := next_available()
 	if following.is_empty() or int(following.chapter) != int(m.chapter):
-		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid", 6: "Beyond the Terran Veil"}
-		var numeral: String = ["", "I", "II", "III", "IV", "V", "VI"][int(m.chapter)]
+		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid", 6: "Beyond the Terran Veil", 7: "War of the Four Banners"}
+		var numeral: String = ["", "I", "II", "III", "IV", "V", "VI", "VII"][int(m.chapter)]
 		world.hud.banner("CHAPTER %s COMPLETE" % numeral, names[int(m.chapter)], Color(0.5, 1.0, 0.65), 6.0)
 		if following.is_empty():
 			Game.say("The later chapters are not built yet; the city stays open.")
@@ -530,7 +563,10 @@ func _next_wave() -> void:
 	for i in 2 + wave:
 		var a := -PI * 0.5 + (i - (1 + wave) * 0.5) * 0.5
 		var p: Vector3 = marker + Vector3(cos(a) * 24.0, 0.3, -sin(a) * 24.0)
-		var n: NPC = world.population.spawn_npc(p, "gang", step.faction)
+		var who: String = step.faction
+		if step.has("factions"):
+			who = step.factions[(wave - 1) % step.factions.size()]
+		var n: NPC = world.population.spawn_npc(p, "gang", who)
 		n.mission_tag = "mission"
 		n.health = 35.0 + wave * 8.0
 		n.armed = wave >= 2 and i % 3 == 0
@@ -665,6 +701,15 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 				_advance()
 			else:
 				marker = world.sky_war.eye().node.position
+		"battle":
+			_wage()
+			if _enemies() == 0:
+				_advance()
+		"evacuate":
+			_wage()
+			_shepherd()
+		"convoy":
+			_drive_truck(delta)
 		"memories":
 			for i in Archive.PILLARS.size():
 				if not heard.has(i):
@@ -1009,3 +1054,173 @@ func _dismiss_guest() -> void:
 	if guest != null and is_instance_valid(guest):
 		guest.queue_free()
 	guest = null
+
+# ---- the war of the banners ----
+
+func _fighter(at: Vector3, faction: String, i: int) -> void:
+	var n: NPC = world.population.spawn_npc(at, "gang", faction)
+	n.mission_tag = "mission"
+	n.health = 110.0 if faction == "brotherhood" else 60.0
+	n.armed = i % 3 != 2
+	n.weapon = "pistol"
+	n.damage = 5.0
+	n.set_meta("reckless", faction != "brotherhood" and i == 0)  # will fire on bystanders
+	fighters.append(n)
+
+## Each side arrives from its own end of the street.
+func _muster() -> void:
+	var c := pos_of(step)
+	var sides: Array = step.sides
+	for k in sides.size():
+		var a := TAU * k / sides.size() + 0.4
+		for i in int(sides[k][1]):
+			_fighter(c + Vector3(cos(a) * 14.0 + i * 1.4 - 2.0, 0.2, sin(a) * 14.0), sides[k][0], i)
+	for i in int(step.get("allies", 0)):
+		_fighter(c + Vector3(i * 1.8 - 3.0, 0.2, 3.0), "brotherhood", i)
+
+func _enemies() -> int:
+	return fighters.filter(func(f): return is_instance_valid(f) and f.alive() and f.faction != "brotherhood").size()
+
+## Anyone without a target picks the nearest person from another banner.
+func _wage() -> void:
+	var p: Player = world.player
+	for f in fighters:
+		if not is_instance_valid(f) or not f.alive():
+			continue
+		if f.state == "fight" and f.target != null and is_instance_valid(f.target) and not (f.target is NPC and not f.target.alive()):
+			continue
+		var best: Node3D = null
+		var bd := 45.0
+		for o in fighters + (evacuees if f.get_meta("reckless", false) else []):
+			if is_instance_valid(o) and o.alive() and o.faction != f.faction:
+				var d: float = f.global_position.distance_to(o.global_position)
+				if d < bd:
+					bd = d
+					best = o
+		if f.faction != "brotherhood" and f.global_position.distance_to(p.global_position) < minf(bd, 25.0):
+			best = p
+		if best != null:
+			f.engage(best)
+
+func _gather(count: int) -> void:
+	saved = 0
+	lost = 0
+	var c := pos_of(step)
+	for i in count:
+		var a := TAU * i / count + 1.1
+		var n: NPC = world.population.spawn_npc(c + Vector3(cos(a) * 7.0, 0.2, sin(a) * 7.0), "civilian")
+		n.state = "idle"
+		n.mission_tag = "evacuee"
+		n.health = 45.0
+		n.pose = "crouch"
+		_rename(n, "Bystander", Color(0.9, 0.95, 1.0))
+		evacuees.append(n)
+
+func evacuee_near(p: Vector3) -> NPC:
+	if step.get("type") != "evacuate":
+		return null
+	for n in evacuees:
+		if is_instance_valid(n) and n.alive() and not n.has_meta("sent") and p.distance_to(n.global_position) < 2.8:
+			return n
+	return null
+
+func send_to_safety(n: NPC) -> void:
+	n.set_meta("sent", true)
+	n.pose = ""
+	n.speed = 5.0
+	n.health += 20.0  # keeping low and moving
+	n.loop = [pos_of({"pos": step.safe})]
+	n.loop_i = 0
+	n.state = "walk"
+	Audio.sfx("chime", -8.0)
+
+func _shepherd() -> void:
+	var refuge := pos_of({"pos": step.safe})
+	for n in evacuees.duplicate():
+		if not is_instance_valid(n) or not n.alive():
+			lost += 1
+			evacuees.erase(n)
+		elif n.has_meta("sent"):
+			if flat_distance(n.global_position, refuge) < 6.0:
+				saved += 1
+				evacuees.erase(n)
+				n.queue_free()
+			elif n.state != "walk":
+				n.state = "walk"
+	if lost > int(step.lose):
+		fail("too many bystanders were hurt")
+		return
+	var waiting: Array = evacuees.filter(func(n): return not n.has_meta("sent"))
+	marker = waiting[0].global_position if not waiting.is_empty() else refuge
+	if evacuees.is_empty():
+		Game.flags["civilians_saved"] = int(Game.flags.get("civilians_saved", 0)) + saved
+		Game.train("reputation", saved * 1.5)
+		_advance()
+
+func _route_point(i: int) -> Vector3:
+	return pos_of({"pos": step.route[i]})
+
+func _route_length() -> float:
+	var total := 0.0
+	for i in step.route.size() - 1:
+		total += flat_distance(_route_point(i), _route_point(i + 1))
+	return total
+
+func _load_truck() -> void:
+	travelled = 0.0
+	_ambushes = 0
+	var from := _route_point(0)
+	var dir := _route_point(1) - from
+	truck = world.population.spawn_vehicle(step.vehicle, from, atan2(-dir.x, -dir.z), Color(0.85, 0.8, 0.6))
+	truck.driver = "convoy"
+	truck.ambient = false
+	truck.health = float(step.health)
+	truck.set_meta("mission", true)
+	truck.set_meta("full", float(step.health))
+	marker = from
+
+## The truck follows its route by itself, and waits for its escort.
+func _drive_truck(delta: float) -> void:
+	if truck == null or not is_instance_valid(truck) or truck.wrecked:
+		fail("the food truck was destroyed")
+		return
+	marker = truck.global_position
+	var near := flat_distance(world.player.global_position, truck.global_position) < 40.0
+	# gunmen standing in the road stop it where it is
+	var blocked: bool = _foes.any(func(f): return is_instance_valid(f) and f.alive() and flat_distance(f.global_position, truck.global_position) < 30.0)
+	truck.speed = 7.0 if near and not blocked else 0.0
+	travelled += truck.speed * delta
+	var total := _route_length()
+	var left := travelled
+	for i in step.route.size() - 1:
+		var a := _route_point(i)
+		var b := _route_point(i + 1)
+		var len := flat_distance(a, b)
+		if left <= len:
+			var at := a.lerp(b, left / len)
+			at.y = maxf(MapData.height(at.x, at.z), 0.0) + 0.05
+			truck.global_position = at
+			truck.rotation.y = lerp_angle(truck.rotation.y, atan2(-(b.x - a.x), -(b.z - a.z)), minf(1.0, delta * 4.0))
+			break
+		left -= len
+	if _ambushes < step.ambushes.size() and travelled >= total * float(step.ambushes[_ambushes].at):
+		var trap: Dictionary = step.ambushes[_ambushes]
+		_ambushes += 1
+		var ahead := -truck.global_transform.basis.z
+		for i in int(trap.count):
+			var side := truck.global_transform.basis.x * (11.0 if i % 2 == 0 else -11.0)
+			var n: NPC = world.population.spawn_npc(truck.global_position + ahead * (14.0 + i * 3.0) + side + Vector3(0, 0.3, 0), "gang", trap.faction)
+			n.mission_tag = "mission"
+			n.health = 40.0
+			n.armed = true
+			n.weapon = "pistol"
+			n.damage = 7.0
+			n.engage(truck)
+			_foes.append(n)
+		Game.say("Ambush!")
+	for f in _foes:
+		if is_instance_valid(f) and f.alive() and (f.state != "fight" or f.target == null):
+			f.engage(truck)
+	if travelled >= total:
+		Game.say("The bread arrived.")
+		_advance()

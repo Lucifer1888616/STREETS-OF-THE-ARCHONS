@@ -77,6 +77,7 @@ func _ready() -> void:
 	await test_chapter_four()
 	await test_chapter_five()
 	await test_chapter_six()
+	await test_chapter_seven()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2396,4 +2397,187 @@ func test_chapter_six() -> void:
 	await _finish_talk("m37")
 	check(Game.missions_done.size() == 37 and main.hud.banner_title == "CHAPTER VI COMPLETE", "Chapter VI finished")
 	main.exit_vehicle()
+	await quiet()
+
+func _end_battle() -> void:
+	for f in main.missions.fighters.duplicate():
+		if is_instance_valid(f) and f.alive() and f.faction != "brotherhood":
+			f.hurt(9999.0, main.player)
+	Game.health = Game.max_health()
+	await frames(10)
+
+func test_chapter_seven() -> void:
+	print("chapter VII")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	for m in Game.missions:
+		if int(m.chapter) < 7:
+			Game.missions_done.append(m.id)
+	Game.money = 1000
+	check(ms.next_available().id == "m38", "chapter VII follows chapter VI")
+	# m38: two gangs fighting each other
+	await _start("m38")
+	await _goto(Vector3(96, 0, 3072))
+	await frames(10)
+	check(ms.step.type == "battle" and ms.fighters.size() == 10, "two banners in the street")
+	p.global_position = Vector3(96, 0.3, 3160)  # well out of it
+	var health := func() -> float:
+		var total := 0.0
+		for f in ms.fighters:
+			total += maxf(0.0, f.health)
+		return total
+	var start: float = health.call()
+	for i in 600:
+		await frames(1)
+		Game.health = Game.max_health()
+	check(health.call() < start - 20.0 and ms.fighters.any(func(f): return f.state == "fight" and f.target is NPC), "they shoot one another without you")
+	await _end_battle()
+	await _finish_talk("m38")
+	await quiet()
+	# m39: fail once by letting them die, then get them out
+	await _start("m39")
+	await _goto(Vector3(288, 0, 3168))
+	await frames(10)
+	check(ms.step.type == "evacuate" and ms.evacuees.size() == 5, "five bystanders in the crossfire")
+	check(ms.fighters.any(func(f): return f.get_meta("reckless", false)), "some gunmen do not care whom they hit")
+	for i in 3:
+		ms.evacuees[0].hurt(999.0, ms.fighters[0])
+		await frames(5)
+	check(Game.mission_active == "", "lose three and the job fails")
+	Game.health = Game.max_health()
+	await quiet()
+	await _start("m39")
+	await _goto(Vector3(288, 0, 3168))
+	await frames(10)
+	await _end_battle()
+	var first: NPC = ms.evacuees[0]
+	p.global_position = first.global_position + Vector3(1.2, 0.2, 0)
+	p.velocity = Vector3.ZERO
+	await frames(5)
+	check(main._find_context().size() > 0 and main._find_context()[0] == "Get them out of here", "you can send one to safety")
+	main.interact()
+	var from := first.global_position
+	await frames(60)
+	check(not is_instance_valid(first) or flat(from, first.global_position) > 2.0, "and they run")
+	for n in ms.evacuees.duplicate():
+		if is_instance_valid(n) and not n.has_meta("sent"):
+			ms.send_to_safety(n)
+	for i in 3000:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "evacuate":
+			break
+	check(int(Game.flags.get("civilians_saved", 0)) == 5, "all five counted (%d)" % int(Game.flags.get("civilians_saved", 0)))
+	await _finish_talk("m39")
+	await quiet()
+	# m40: paymasters, with an earlier choice remembered
+	Game.flags["m19_choice"] = 0.0
+	main._place_player(Vector3(2304, 0.3, -2680))
+	await _start("m40")
+	main.damage(ms.quarry, 130.0, p)
+	await frames(10)
+	await _goto(ms.marker)
+	await frames(10)
+	check(ms.step.type == "tail", "orders taken, now the second car")
+	var q: Vehicle = ms.quarry
+	for i in 4000:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "tail" or not is_instance_valid(q):
+			break
+		p.global_position = q.global_position - Vector3(q.ai_dir.x, 0, q.ai_dir.y) * 25.0 + Vector3(0, 0.3, 0)
+		p.velocity = Vector3.ZERO
+		Game.health = Game.max_health()
+	await frames(5)
+	check(main.hud.in_dialogue() and str(main.hud.dialogue).contains("Cassius Vane"), "Vane speaks, having been taken to the kitchen")
+	await skip_dialogue()
+	await frames(5)
+	await _finish_talk("m40")
+	await quiet()
+	# m41: the convoy
+	main._place_player(Vector3(-668, 0.3, 2982))
+	await _start("m41")
+	var truck: Vehicle = ms.truck
+	check(ms.step.type == "convoy" and truck != null and main.nearest_vehicle(truck.global_position, 6.0) != truck, "a truck that cannot be borrowed")
+	await frames(60)
+	var moved := truck.global_position.x
+	check(moved > -670.0, "it sets off with you beside it")
+	p.global_position = truck.global_position + Vector3(-80, 0.3, 0)
+	await frames(30)
+	check(absf(truck.speed) < 0.1, "and waits when you fall behind")
+	var ambushed := 0
+	var shot := false
+	var lowest := 320.0
+	for i in 20000:
+		await get_tree().physics_frame
+		if ms.step.get("type") != "convoy":
+			break
+		p.global_position = truck.global_position + Vector3(0, 0.3, 6)
+		p.velocity = Vector3.ZERO
+		Game.health = Game.max_health()
+		ambushed = maxi(ambushed, ms._ambushes)
+		if truck.health < 320.0:
+			shot = true
+		lowest = minf(lowest, truck.health)
+		if i % 600 == 599:  # about as long as a real firefight takes
+			for f in ms._foes:
+				if is_instance_valid(f) and f.alive():
+					f.hurt(999.0, p)
+	check(ambushed == 3 and shot, "three ambushes, and the truck takes fire (%d, %.0f left)" % [ambushed, lowest])
+	check(lowest > 60.0, "a quick escort keeps it well clear of destruction")
+	await _finish_talk("m41")
+	await quiet()
+	# left to the gunmen, the truck is lost
+	Game.missions_done.erase("m41")
+	main._place_player(Vector3(-668, 0.3, 2982))
+	await _start("m41")
+	truck = ms.truck
+	for i in 30000:
+		await get_tree().physics_frame
+		if Game.mission_active == "":
+			break
+		if is_instance_valid(truck) and not truck.wrecked:
+			p.global_position = truck.global_position + Vector3(0, 0.3, 6)
+			p.velocity = Vector3.ZERO
+		Game.health = Game.max_health()
+	check(Game.mission_active == "" and not Game.missions_done.has("m41"), "ignore the ambushes and the truck does not arrive")
+	Game.missions_done.append("m41")
+	Game.health = Game.max_health()
+	await quiet()
+	# m42: everyone at once
+	await _start("m42")
+	await frames(10)
+	check(ms.step.type == "survive", "hold the Temple")
+	main._place_player(ms.marker + Vector3(0, 0.3, 0))
+	var banners := {}
+	for w in 4:
+		for f in ms._foes:
+			if is_instance_valid(f) and f.alive():
+				banners[f.faction] = true
+		await _clear_guards()
+		await frames(5)
+	check(banners.size() == 3, "all three banners come (%s)" % str(banners.keys()))
+	await _finish_talk("m42")
+	await quiet()
+	# m43: one table
+	await _start("m43")
+	await _goto(Vector3(2880, 0, -2688))
+	await frames(10)
+	check(ms.step.type == "battle" and ms.fighters.filter(func(f): return f.faction == "brotherhood").size() == 4 and ms._enemies() == 9, "four of yours against nine")
+	await _end_battle()
+	check(ms.step.type == "boss" and ms.boss.label_name == "The Fourth Voice", "and the one behind it")
+	await _clear_guards()
+	await frames(5)
+	for i in 3:
+		await skip_dialogue()
+		await frames(5)
+	check(main.menus.current == "choice", "how it ends is yours")
+	main.menus.close()
+	ms._chosen(0)
+	await frames(3)
+	await skip_dialogue()
+	await frames(3)
+	await _finish_talk("m43")
+	check(Game.missions_done.size() == 43 and main.hud.banner_title == "CHAPTER VII COMPLETE", "Chapter VII finished")
+	check(int(Game.flags.get("m43_choice", -1)) == 0 and Game.territories.downtown.owner == "brotherhood", "the accord is remembered")
 	await quiet()

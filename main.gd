@@ -542,7 +542,7 @@ func nearest_vehicle(from: Vector3, range_m: float) -> Vehicle:
 	var best: Vehicle = null
 	var bd := range_m
 	for v in population.cars:
-		if not is_instance_valid(v) or v.wrecked:
+		if not is_instance_valid(v) or v.wrecked or v.driver == "convoy":
 			continue
 		var d: float = v.global_position.distance_to(from) - v.spec.w * 0.5
 		if d < bd:
@@ -709,7 +709,7 @@ func honk(v: Vehicle) -> void:
 	Audio.sfx("horn", -4.0)
 	var fwd := -v.global_transform.basis.z
 	for n in population.peds:
-		if is_instance_valid(n) and n.alive() and n.kind not in ["story", "ally"] and n.state in ["walk", "idle"]:
+		if is_instance_valid(n) and n.alive() and n.kind not in ["story", "ally"] and n.mission_tag != "evacuee" and n.state in ["walk", "idle"]:
 			var to: Vector3 = n.global_position - v.global_position
 			if to.length() < 14.0 and to.normalized().dot(fwd) > 0.6:
 				n.state = "flee"
@@ -755,6 +755,8 @@ func cover_between(a: Vector3, b: Vector3, target: Node3D, shooter: Vehicle = nu
 	var exclude: Array[RID] = []
 	if shooter != null:
 		exclude.append(shooter.get_rid())
+	if target is Vehicle:  # a car is not cover against being shot at itself
+		exclude.append(target.get_rid())
 	var q := PhysicsRayQueryParameters3D.create(a, b, mask, exclude)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return b if hit.is_empty() else hit.position
@@ -801,6 +803,9 @@ func _find_context() -> Array:
 	var flat := Vector2(pos.x, pos.z)
 	if not missions.retry_info().is_empty() and pos.distance_to(Missions.door_of(missions.retry_info().get("room", "vault"))) < 7.0 and player.vehicle == null:
 		return ["Go back down and try again", func(): missions.retry()]
+	var bystander := missions.evacuee_near(pos)
+	if bystander != null:
+		return ["Get them out of here", func(): missions.send_to_safety(bystander)]
 	var copy := missions.copy_near(pos)
 	if copy != null:
 		return ["Reach for them", func(): missions.reach_for(copy)]

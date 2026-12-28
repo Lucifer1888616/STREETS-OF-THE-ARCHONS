@@ -132,6 +132,14 @@ func _draw() -> void:
 			var sp: Vector2 = T.call(at)
 			if full or (sp - size * 0.5).length() < size.x * 0.5 - 6.0:
 				draw_rect(Rect2(sp - Vector2(4, 4), Vector2(8, 8)), Color(Game.factions[sg.faction].color).lightened(0.35))
+	# in a street fight, show who is where
+	for f in world.missions.fighters:
+		if is_instance_valid(f) and f.alive():
+			draw_circle(T.call(Vector2(f.global_position.x, f.global_position.z)), 4.0, Color(Game.factions[f.faction].color).lightened(0.45))
+	for e in world.missions.evacuees:
+		if is_instance_valid(e) and e.alive():
+			var at: Vector2 = T.call(Vector2(e.global_position.x, e.global_position.z))
+			draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color.WHITE if not e.has_meta("sent") else Color(0.5, 1.0, 0.6))
 	var m = world.missions.marker
 	if m != null:
 		icon.call(Vector2(m.x, m.z), "!", Color(1.0, 0.85, 0.1))

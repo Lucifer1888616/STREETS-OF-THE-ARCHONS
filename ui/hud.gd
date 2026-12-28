@@ -200,6 +200,12 @@ func _draw_overlay() -> void:
 		overlay.draw_rect(Rect2(at - Vector2(3, 3), Vector2(w + 6, 20)), Color(0.06, 0.04, 0.12))
 		overlay.draw_rect(Rect2(at, Vector2(w * clampf(ms.boss.health / ms.boss.full, 0.0, 1.0), 14)), Color(0.86, 0.23, 0.16))
 		overlay.draw_string(ThemeDB.fallback_font, at + Vector2(0, -8), ms.step.name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.93, 0.9, 0.8))
+	if ms.step.get("type") == "convoy" and ms.truck != null and is_instance_valid(ms.truck):
+		var w := minf(420.0, overlay.size.x * 0.34)
+		var at := Vector2((overlay.size.x - w) * 0.5, 54.0)
+		overlay.draw_rect(Rect2(at - Vector2(3, 3), Vector2(w + 6, 20)), Color(0.06, 0.04, 0.12))
+		overlay.draw_rect(Rect2(at, Vector2(w * clampf(ms.truck.health / float(ms.truck.get_meta("full")), 0.0, 1.0), 14)), Color(0.96, 0.72, 0.12))
+		overlay.draw_string(ThemeDB.fallback_font, at + Vector2(0, -8), "FOOD TRUCK", HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.93, 0.9, 0.8))
 	var relay: Dictionary = world.sky_war.eye()
 	if not relay.is_empty():
 		var w := minf(520.0, overlay.size.x * 0.4)

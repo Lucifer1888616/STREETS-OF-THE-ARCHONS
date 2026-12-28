@@ -1,4 +1,13 @@
-# Progress (version 0.22)
+# Progress (version 0.23)
+
+## New in 0.23: Chapter VII, "War of the Four Banners"
+- Six missions (m38-m43): gangs that fight each other, a street evacuation, the paymasters, a food
+  convoy through ambushes, a defence against three banners and a meeting with all the leaders.
+- Choices about Vane and Marant change later dialogue. Bystanders saved and the peace accord are
+  recorded for the endings.
+- Fixed: a vehicle's own body stopped gunfire from ever damaging it on foot.
+- Not judged by a person: difficulty of the battles, evacuation timer and convoy.
+
 
 ## New in 0.22: Chapter VI, "Beyond the Terran Veil"
 - Six missions (m32-m37): the sanctuary, helicopter and saucer gate courses, the Pleiadian archive.
@@ -216,7 +225,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapters VII-VIII (about 33 of the roughly 70 missions) and the multiple endings.
+- Chapter VIII (about 27 of the roughly 70 missions are not built) and the multiple endings.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.
