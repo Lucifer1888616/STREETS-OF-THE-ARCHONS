@@ -1,4 +1,10 @@
-# Progress (version 0.25)
+# Progress (version 0.26)
+
+## New in 0.26
+- Retry a failed or lost mission with one key (Y), or from the new Mission log in the pause menu.
+- Mission log: current objective, chapter, progress and where side contacts are.
+- `tests/stress.tscn` interrupts every mission at every step with failure, save and load; no errors.
+
 
 ## New in 0.25: side stories
 - Seven contacts with three missions each, unlocked as the main story advances: 70 missions in all.

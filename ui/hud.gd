@@ -155,6 +155,9 @@ func _draw_overlay() -> void:
 	_text(Vector2(rx, 212 * sc), "Rep %d   Turf %d   Discern %d" % [int(Game.stats.reputation), Game.owned_count("brotherhood"), int(Game.stats.discernment)],
 		fs.call(15), Color(0.8, 1.0, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 240 * sc)
 	# objective and messages
+	if world.missions.redo_time > 0.0 and world.missions.redo_id() != "":
+		_text(Vector2(s.x * 0.5 - 300.0 * sc, s.y * 0.66), "Press %s to retry:  %s" % [Settings.key_name("retry"), world.missions.mission(world.missions.redo_id()).title],
+			fs.call(22), Color(1.0, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, 600.0 * sc)
 	var obj: String = world.activities.objective()
 	if obj == "":
 		obj = world.missions.objective()

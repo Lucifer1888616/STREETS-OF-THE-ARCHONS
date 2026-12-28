@@ -93,6 +93,7 @@ func title() -> void:
 func pause_menu() -> void:
 	_open("pause", "PAUSED")
 	_button("Resume", func(): close())
+	_button("Mission log", mission_log)
 	_button("Statistics", stats)
 	_button("Factions and territory", factions)
 	_button("Sacred manuscripts", archive)
@@ -100,6 +101,31 @@ func pause_menu() -> void:
 	_button("Load game", func(): slots(false))
 	_button("Settings", func(): settings(pause_menu))
 	_button("Quit to title", func(): world.to_title())
+
+## Where you are in the story, who has other work, and the job you can take up again.
+func mission_log() -> void:
+	_open("log", "MISSION LOG")
+	var ms: Missions = world.missions
+	var numerals := ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
+	if Game.mission_active != "":
+		_label("Now: %s" % ms.mission(Game.mission_active).title, 19, Color(1.0, 0.85, 0.3))
+		_label(ms.objective(), 16, Color.WHITE, 560.0)
+	else:
+		var n := ms.next_available()
+		if n.is_empty():
+			_label("The main story is told.", 19, Color(0.5, 1.0, 0.65))
+		else:
+			_label("Chapter %s: %s" % [numerals[int(n.chapter)], n.title], 19, Color(1.0, 0.85, 0.3))
+			_label("%s is at %s." % ["Master Sean" if n.giver == "sean" else "Sir Jacob", MapData.place(n.start).name], 16)
+	var main_done := Game.missions_done.filter(func(id): return not id.begins_with("s_")).size()
+	_label("Story %d/%d      Side jobs %d/%d" % [main_done, Game.missions.size(), Game.missions_done.size() - main_done, Game.side_missions.size()], 16)
+	for job in ms.side_offers():
+		_label("?  %s, %s: %s" % [job.contact, MapData.place(job.start).name, job.title], 15, Color(0.6, 0.85, 1.0), 560.0)
+	if ms.redo_id() != "":
+		_button("Retry: %s" % ms.mission(ms.redo_id()).title, func():
+			close()
+			ms.quick_retry())
+	_button("Back", pause_menu)
 
 func slots(saving: bool) -> void:
 	_open("slots", "SAVE" if saving else "LOAD")

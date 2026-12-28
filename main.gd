@@ -1207,6 +1207,9 @@ func vaelith_menu() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if not playing or menus.is_open():
 		return
+	if e.is_action_pressed("retry") and missions.redo_time > 0.0 and not hud.in_dialogue():
+		missions.quick_retry()
+		return
 	if map_layer.visible:
 		if e.is_action_pressed("map") or e.is_action_pressed("pause"):
 			map_layer.visible = false
@@ -1313,6 +1316,7 @@ func _process(delta: float) -> void:
 	_radio(delta)
 
 func _update_marker() -> void:
+	missions.redo_time = maxf(0.0, missions.redo_time - get_process_delta_time())
 	if Engine.get_process_frames() % 30 == 0:
 		_update_contacts()
 	var m = activities.marker if activities.marker != null else missions.marker

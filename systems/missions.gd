@@ -36,6 +36,8 @@ var lost := 0
 var truck: Vehicle
 var travelled := 0.0
 var _ambushes := 0
+const REDO_SECONDS := 25.0
+var redo_time := 0.0       # while positive, one key starts the failed job again
 var rival: Vehicle
 var rival_run := 0.0
 var cargo: Vehicle         # the vehicle whose condition a delivery is judged by
@@ -112,6 +114,8 @@ func start(id: String) -> bool:
 		return false
 	Game.mission_active = id
 	Game.mission_step = 0
+	_keep_loadout()
+	redo_time = 0.0
 	Game.say("Mission: %s" % m.title)
 	_enter_step()
 	return true
@@ -499,6 +503,8 @@ func fail(reason: String) -> void:
 	if Game.mission_active == "":
 		return
 	_remember_checkpoint()
+	Game.flags["redo"] = Game.mission_active
+	redo_time = REDO_SECONDS
 	_clear_step()
 	_release_quarry()
 	_dismiss_escort()
@@ -941,6 +947,7 @@ func retry() -> bool:
 		return false
 	Game.mission_active = r.id
 	Game.mission_step = int(r.step)
+	redo_time = 0.0
 	Game.say("Mission: %s (retry)" % mission(r.id).title)
 	_enter_step()
 	return true
@@ -1361,3 +1368,76 @@ func _run_race(delta: float, pos: Vector3) -> void:
 		left -= leg
 		a = b
 	fail("the rival finished first")
+
+# ---- trying again ----
+
+## What you were carrying when the job began, so that a retry is not made harder by failing.
+func _keep_loadout() -> void:
+	Game.flags["loadout"] = {"weapons": Game.weapons.duplicate(), "ammo": Game.ammo.duplicate(), "weapon": Game.weapon}
+
+func _restore_loadout() -> void:
+	var kit: Dictionary = Game.flags.get("loadout", {})
+	if kit.is_empty():
+		return
+	for id in kit.weapons:
+		if not Game.weapons.has(id):
+			Game.weapons.append(id)
+	for id in kit.ammo:
+		Game.ammo[id] = maxi(Game.rounds(id), int(kit.ammo[id]))
+	Game.weapon = clampi(int(kit.weapon), 0, Game.weapons.size() - 1)
+
+## The last failed mission, if it can be taken up again.
+func redo_id() -> String:
+	var id: String = Game.flags.get("redo", "")
+	if id == "" or Game.mission_active != "" or Game.missions_done.has(id) or mission(id).is_empty():
+		return ""
+	return id
+
+## Where to stand so that the job can begin at once: beside the first place it names.
+func _anchor(m: Dictionary, from: int) -> Vector3:
+	for i in range(from, m.steps.size()):
+		var s: Dictionary = m.steps[i]
+		if s.type in ["talk", "give"]:
+			continue
+		var at := Vector3.INF
+		if s.has("pos") or s.has("at"):
+			at = pos_of(s)
+		elif s.has("route"):
+			at = pos_of({"pos": s.route[0]})
+		if at == Vector3.INF:
+			break
+		# not on top of the enemy, nor so near a followed car that it sees you
+		var back: float = {"tail": 22.0, "defeat": 14.0, "survive": 4.0, "battle": 30.0, "boss": 18.0, "evacuate": 26.0,
+			"enter_vehicle": 0.0, "convoy": 6.0}.get(s.type, 8.0)
+		if s.type == "goto":  # just outside, so that arriving is still your own move
+			back = float(s.radius) + 4.0
+		var z := at.z + back
+		return Vector3(at.x, maxf(MapData.height(at.x, z), 0.0) + 0.4, z)
+	var p: Vector2 = MapData.place(m.start).pos + Vector2(3.0, 3.0)
+	return Vector3(p.x, maxf(MapData.height(p.x, p.y), 0.0) + 0.4, p.y)
+
+## Back to the job in one step: healed, re-armed, on the spot, without the opening talk.
+func quick_retry() -> bool:
+	var id := redo_id()
+	if id == "":
+		return false
+	var m := mission(id)
+	redo_time = 0.0
+	Game.health = Game.max_health()
+	world.wanted.reset()
+	if world.player.vehicle != null:
+		world.exit_vehicle()
+	_restore_loadout()
+	var inside := retry_info()
+	if not inside.is_empty() and inside.id == id:  # an interior: start again just inside its door
+		world.leave_room(door_of(inside.get("room", "vault")) + Vector3(0, 0, 2))
+		return retry()
+	var first := 0
+	while first < m.steps.size() - 1 and m.steps[first].type == "talk":
+		first += 1
+	world.leave_room(_anchor(m, first))
+	Game.mission_active = id
+	Game.mission_step = first
+	Game.say("Mission: %s (retry)" % m.title)
+	_enter_step()
+	return true

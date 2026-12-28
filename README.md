@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A cel-shaded, retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.25: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.26: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -15,6 +15,7 @@ This is version 0.25: a playable first slice, not the finished game. See `docs/P
 | Move / steer | WASD or arrows | left stick |
 | Camera | mouse | right stick |
 | Walk | hold Alt | push the stick gently |
+| Retry a failed mission | Y | D-pad right |
 | Sprint | Shift | A |
 | Jump, handbrake, ascend | Space | X |
 | Crouch, dive, descend | Ctrl or C | left stick press |
@@ -55,6 +56,9 @@ wheels, and steer for doughnuts. On a motorcycle, hold Crouch while accelerating
 (long ones pay), and mind walls: a hard knock throws you off. In the air, accelerate or brake tilts you.
 
 **Pleiadian craft:** ascend with Jump, descend with Crouch, and hold Attack to fire on drones.
+
+**Failed a mission?** Press Y within 25 seconds, or use Mission log in the pause menu, to start again
+beside it, healed and armed.
 
 **Climbing:** jump at a wall or ledge while holding forward to catch it and pull yourself up.
 

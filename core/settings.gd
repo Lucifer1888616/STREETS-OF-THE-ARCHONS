@@ -24,6 +24,7 @@ const ACTIONS := {
 	"hydraulics": ["Lowrider hydraulics", [KEY_H], [], [JOY_BUTTON_DPAD_UP]],
 	"recruit": ["Recruit / dismiss companion", [KEY_G], [], [JOY_BUTTON_DPAD_DOWN]],
 	"map": ["World map", [KEY_M], [], [JOY_BUTTON_BACK]],
+	"retry": ["Retry failed mission", [KEY_Y], [], [JOY_BUTTON_DPAD_RIGHT]],
 	"pause": ["Pause menu", [KEY_ESCAPE, KEY_P], [], [JOY_BUTTON_START]],
 }
 

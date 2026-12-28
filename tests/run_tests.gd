@@ -80,6 +80,7 @@ func _ready() -> void:
 	await test_chapter_seven()
 	await test_chapter_eight()
 	await test_side_stories()
+	await test_retry()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2884,4 +2885,90 @@ func test_side_stories() -> void:
 	await frames(8)
 	check(Game.mission_active == "", "wreck the load and the job fails")
 	main.exit_vehicle()
+	await quiet()
+
+func test_retry() -> void:
+	print("retry")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	check(ms.redo_id() == "" and not ms.quick_retry(), "nothing to retry at the start")
+	# every job in the game: fail it, take it up again, and it must still be going a while later
+	var broken := []
+	var all: Array = Game.missions + Game.side_missions
+	for m in all:
+		Game.missions_done.clear()
+		for other in all:
+			if other.id != m.id:
+				Game.missions_done.append(other.id)
+		Game.money = 1000
+		main._place_player(Vector3(-1040, 0.4, 3040))
+		ms.start(m.id)
+		await frames(3)
+		await skip_dialogue()
+		await frames(3)
+		if Game.mission_active == "":
+			continue  # a job that finishes as it starts
+		ms.fail("test")
+		await frames(5)
+		if ms.redo_id() != m.id or not ms.quick_retry():
+			broken.append(m.id + " no retry")
+			continue
+		for i in 150:  # long enough for a lost car or a lost charge to show
+			await get_tree().physics_frame
+			Game.health = Game.max_health()
+			if main.hud.in_dialogue():
+				await skip_dialogue()
+		if Game.mission_active != m.id and not Game.missions_done.has(m.id):
+			broken.append("%s %s" % [m.id, main.hud.banner_sub])
+		elif Game.mission_active == m.id:
+			ms.fail("test")
+		await frames(3)
+		await skip_dialogue()
+		main.menus.close()
+		main.wanted.reset()
+	check(broken.is_empty(), "all %d jobs can be retried and go on %s" % [all.size(), str(broken.slice(0, 12))])
+	# knocked out in a fight: healed, armed and back where it was
+	main.new_game()
+	await quiet()
+	for m in Game.missions:
+		if int(m.chapter) < 7:
+			Game.missions_done.append(m.id)
+	ms.start("m38")
+	await skip_dialogue()
+	await _goto(Vector3(96, 0, 3072))
+	await frames(10)
+	var ammo := Game.rounds("smg")
+	Game.health = 1.0
+	main.damage(p, 50.0, ms.fighters[0])
+	await frames(10)
+	check(Game.mission_active == "" and ms.redo_time > 20.0 and flat(p.global_position, Vector3(96, 0, 3072)) > 500.0, "knocked out, you wake at home and are offered another go")
+	Game.ammo["smg"] = 3
+	var key := InputEventAction.new()
+	key.action = "retry"
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(10)
+	check(Game.mission_active == "m38" and ms.step.type == "goto" and flat(p.global_position, Vector3(96, 0, 3106)) < 3.0, "one key puts you back just short of the fight")
+	check(ms.fighters.is_empty(), "with a moment before it starts")
+	await _goto(Vector3(96, 0, 3072))
+	await frames(10)
+	check(ms.step.type == "battle" and Game.rounds("smg") >= ammo and ammo > 0, "walk in and you are armed as before")
+	ms.fail("test")
+	await frames(3)
+	main.menus.pause_menu()
+	main.menus.mission_log()
+	await frames(2)
+	var text := ""
+	for node in main.menus.find_children("*", "", true, false):
+		if node is Label or node is Button:
+			text += node.text + " | "
+	check(text.contains("MISSION LOG") and text.contains("Retry: Four Morning Papers") and text.contains("Chapter VII"), "the log shows where you are and offers the retry")
+	main.menus.close()
+	for i in 1700:
+		await get_tree().physics_frame
+		if ms.redo_time <= 0.0:
+			break
+	check(ms.redo_time <= 0.0 and ms.redo_id() == "m38", "the prompt fades; the log still remembers")
 	await quiet()
