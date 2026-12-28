@@ -78,6 +78,7 @@ func _ready() -> void:
 	await test_chapter_five()
 	await test_chapter_six()
 	await test_chapter_seven()
+	await test_chapter_eight()
 	await test_movement()
 	await test_driving_feel()
 	await test_seating()
@@ -2580,4 +2581,137 @@ func test_chapter_seven() -> void:
 	await _finish_talk("m43")
 	check(Game.missions_done.size() == 43 and main.hud.banner_title == "CHAPTER VII COMPLETE", "Chapter VII finished")
 	check(int(Game.flags.get("m43_choice", -1)) == 0 and Game.territories.downtown.owner == "brotherhood", "the accord is remembered")
+	await quiet()
+
+func _into_lattice(hold_step: String) -> void:
+	if not Lattice.contains(main.player.global_position):
+		await _goto(Lattice.DOOR)
+	await frames(15)
+	check(Lattice.contains(main.player.global_position) and main.missions.step.get("type") == hold_step, "inside the lattice for the %s" % hold_step)
+
+func _hear_all() -> void:
+	for i in 12:
+		await skip_dialogue()
+		await frames(5)
+
+func test_chapter_eight() -> void:
+	print("chapter VIII")
+	main.new_game()
+	await quiet()
+	var ms: Missions = main.missions
+	var p: Player = main.player
+	for m in Game.missions:
+		if int(m.chapter) < 8:
+			Game.missions_done.append(m.id)
+	Game.money = 1000
+	check(ms.next_available().id == "m44", "chapter VIII follows chapter VII")
+	# m44: the pilgrimage
+	await _start("m44")
+	check(ms.step.type == "memories" and ms._sites().size() == 7, "seven places")
+	var places: Array = ms.step.places
+	for i in places.size():
+		var at := MapData.place(places[i]).pos as Vector2
+		main._place_player(Vector3(at.x, maxf(MapData.height(at.x, at.y + 30.0), 0.0) + 0.4, at.y + 30.0))
+		await frames(10)
+		check(ms.heard.size() == i + 1, "heard at %s" % places[i])
+		Game.health = Game.max_health()
+		await skip_dialogue()
+		await frames(5)
+	await _hear_all()
+	check(Game.missions_done.has("m44"), "m44 complete")
+	await quiet()
+	# m45
+	await _start("m45")
+	await _goto(Vector3(3552, 0, -2016))
+	await frames(10)
+	check(ms.step.type == "survive", "hold while AION-7 copies")
+	main._place_player(ms.marker + Vector3(0, 0.3, 0))
+	for w in 3:
+		await _clear_guards()
+		await frames(5)
+	await _finish_talk("m45")
+	await quiet()
+	# m46: anchors, with real bullets
+	await _start("m46")
+	await _into_lattice("destroy")
+	check(main.lattice.bodies[0].visible, "three anchors stand")
+	for i in 3:
+		var core: Vector3 = Lattice.at(Lattice.CORES[i])
+		for shot in 12:
+			Game.give("rifle", 1)
+			p.fire("rifle", core + Vector3(0, 1.6, 4), core + Vector3(0, 1.6, 0), [p.get_rid()])
+			await frames(2)
+		check(main.lattice.health[i] <= 0.0, "anchor %d falls" % (i + 1))
+		Game.health = Game.max_health()
+	await _clear_guards()
+	await _goto(ms.marker)
+	await _finish_talk("m46")
+	check(not main.lattice.bodies[0].visible, "and are gone from the room")
+	await quiet()
+	# m47: the thrones
+	await _start("m47")
+	await _into_lattice("memories")
+	for i in 7:
+		p.global_position = Lattice.at(Lattice.THRONES[i]) + Vector3(-signf(Lattice.THRONES[i].x) * 1.8, 0.1, 1.8)
+		p.velocity = Vector3.ZERO
+		await frames(8)
+		check(ms.heard.size() == i + 1, "%s speaks" % Lattice.NAMES[i])
+		await skip_dialogue()
+		await frames(5)
+	await _hear_all()
+	check(ms.step.get("type") == "goto", "all seven heard")
+	await _goto(ms.marker)
+	await frames(10)
+	check(Game.missions_done.has("m47") and not Vault.contains(p.global_position), "m47 complete")
+	await quiet()
+	# m48: the revelation
+	await _start("m48")
+	await _goto(Vector3(-960, 0, 2544))
+	check(ms.meditate_here(p.global_position), "sit in the Temple")
+	await frames(5)
+	await skip_dialogue()
+	await frames(5)
+	check(main.menus.current == "choice", "ask what you are afraid to ask")
+	main.menus.close()
+	ms._chosen(0)
+	await _hear_all()
+	check(Game.missions_done.has("m48"), "m48 complete")
+	await quiet()
+	# every ending, decided without playing it
+	var wise := {"discernment": 60.0}
+	var good := {"civilians_saved": 5, "m43_choice": 0}
+	check(Endings.which(0, wise, good) == "open", "refusing the thrones, wisely and having cared, opens the city")
+	check(Endings.which(0, {"discernment": 12.0}, good) == "unfinished" and Endings.which(0, wise, {"civilians_saved": 0, "m43_choice": 0}) == "unfinished" and Endings.which(0, wise, {"civilians_saved": 5, "m43_choice": 1}) == "unfinished", "each missing thing leaves it unfinished")
+	check(Endings.which(1, wise, good) == "guardian" and Endings.which(2, wise, good) == "quiet" and Endings.which(3, wise, good) == "enclosure", "and there are three other roads")
+	for id in Endings.TITLES:
+		var said := Endings.lines(id, wise, {"civilians_saved": 4, "m19_choice": 0, "m25_choice": 1.0, "m31_choice": 2, "m43_choice": 0})
+		check(said.size() >= 6 and str(said).contains("kitchen on Mondays"), "%s remembers what you did (%d lines)" % [id, said.size()])
+	# m49: the end
+	Game.flags["civilians_saved"] = 5
+	Game.flags["m43_choice"] = 0
+	Game.stats.discernment = 70.0
+	await _start("m49")
+	await _into_lattice("boss")
+	check(ms.boss.label_name == "NEXUS-PRIME" and ms.copies.size() == 3 and Lab.has_shadow(ms.boss), "the coordinator takes a body, and three false ones")
+	ms.boss.hurt(380.0, p)
+	await frames(8)
+	await _clear_guards()
+	await frames(5)
+	check(main.menus.current == "choice" and ms.step.options.size() == 4, "four futures")
+	main.menus.close()
+	ms._chosen(0)
+	await frames(3)
+	await skip_dialogue()
+	await frames(5)
+	check(Game.flags.get("ending") == "open", "and the city's future is decided")
+	await _hear_all()
+	check(Game.missions_done.size() == 49 and not Vault.contains(p.global_position), "all forty-nine missions, and back under the sky")
+	check(main.hud.banner_title == "THE OPEN COMMONWEALTH", "the last word on screen is your ending")
+	await quiet()
+	main._place_player(Vector3(-960, 0.4, 2546))
+	await frames(10)
+	check(ms.can_reconsider() and main._find_context()[0] == "Sit with the last question again", "the Temple lets you think again")
+	main.interact()
+	await frames(3)
+	check(ms.next_available().id == "m49", "and take another road")
 	await quiet()

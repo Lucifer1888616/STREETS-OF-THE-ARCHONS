@@ -20,7 +20,7 @@ static func at(local: Vector3) -> Vector3:
 	return ORIGIN + local
 
 static func contains(p: Vector3) -> bool:
-	return Vault.contains(p) and p.z < -2300.0
+	return Vault.contains(p) and p.z < -3450.0
 
 func _ready() -> void:
 	position = ORIGIN
@@ -93,6 +93,11 @@ func _core(i: int) -> void:
 	var body := StaticBody3D.new()
 	body.position = CORES[i]
 	body.set_meta("core", i)
+	add_child(body)
+	cores.append(dress_core(body, Color(0.9, 0.25, 1.0)))
+	health.append(CORE_HEALTH)
+
+static func dress_core(body: StaticBody3D, ring: Color) -> Node3D:
 	var shape := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.radius = 0.9
@@ -109,11 +114,9 @@ func _core(i: int) -> void:
 			var a := TAU * s / 12.0
 			var b := TAU * (s + 1) / 12.0
 			var r := 0.95 - j * 0.14
-			k.tube(Mats.vglow(), Vector3(cos(a) * r, 0.7 + j * 0.7, sin(a) * r), Vector3(cos(b) * r, 0.7 + j * 0.7, sin(b) * r), 0.09, Color(0.9, 0.25, 1.0), 4)
+			k.tube(Mats.vglow(), Vector3(cos(a) * r, 0.7 + j * 0.7, sin(a) * r), Vector3(cos(b) * r, 0.7 + j * 0.7, sin(b) * r), 0.09, ring, 4)
 	k.attach(look, false)
-	add_child(body)
-	cores.append(look)
-	health.append(CORE_HEALTH)
+	return look
 
 func reset_cores() -> void:
 	for i in cores.size():

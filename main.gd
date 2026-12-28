@@ -21,6 +21,7 @@ var vault: Vault
 var studio: Studio
 var lab: Lab
 var archive: Archive
+var lattice: Lattice
 var sky_war: SkyWar
 var skids: SkidMarks
 var hand: Array = []   # blackjack: your cards
@@ -61,6 +62,8 @@ func _ready() -> void:
 	add_child(lab)
 	archive = Archive.new()
 	add_child(archive)
+	lattice = Lattice.new()
+	add_child(lattice)
 	sky_war = SkyWar.new()
 	sky_war.world = self
 	sky_war.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -803,6 +806,8 @@ func _find_context() -> Array:
 	var flat := Vector2(pos.x, pos.z)
 	if not missions.retry_info().is_empty() and pos.distance_to(Missions.door_of(missions.retry_info().get("room", "vault"))) < 7.0 and player.vehicle == null:
 		return ["Go back down and try again", func(): missions.retry()]
+	if missions.can_reconsider() and _near("temple", 8.0) and player.vehicle == null:
+		return ["Sit with the last question again", func(): missions.reconsider()]
 	var bystander := missions.evacuee_near(pos)
 	if bystander != null:
 		return ["Get them out of here", func(): missions.send_to_safety(bystander)]

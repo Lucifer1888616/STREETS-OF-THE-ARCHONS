@@ -3,7 +3,7 @@
 *Four gangs. Three cities. One imprisoned world.*
 
 A cel-shaded, retro 3D open-world action-adventure built in Godot 4.4 (Compatibility renderer, GDScript).
-This is version 0.23: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
+This is version 0.24: a playable first slice, not the finished game. See `docs/PROGRESS.md`.
 
 ## Run
 - Release builds: run `PleiadianWars.x86_64` (Linux) or `PleiadianWars.exe` (Windows).
@@ -59,7 +59,7 @@ wheels, and steer for doughnuts. On a motorcycle, hold Crouch while accelerating
 **Climbing:** jump at a wall or ledge while holding forward to catch it and pull yourself up.
 
 ## First steps
-You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I. Chapters I to VII (43 missions) are playable.
+You start beside Reed House. Talk to Sir Jacob (green "J" on the minimap) to begin Chapter I. All eight chapters (49 missions) and five endings are playable.
 
 ## Develop
 Character bodies are prebuilt in `data/bodies`; `tools/make_bodies.py` regenerates them.

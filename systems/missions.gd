@@ -41,7 +41,7 @@ var craft: Vehicle         # the craft a flying step depends on
 var heard: Array = []      # memories: which Wardens you have listened to
 
 static func indoors(s: Dictionary) -> bool:
-	return s.has("vault") or s.has("studio") or s.has("lab") or s.has("archive")
+	return s.has("vault") or s.has("studio") or s.has("lab") or s.has("archive") or s.has("lattice")
 
 ## Which interior a point is in, or "" above ground.
 static func room_of(p: Vector3) -> String:
@@ -49,6 +49,8 @@ static func room_of(p: Vector3) -> String:
 		return ""
 	if Archive.contains(p):
 		return "archive"
+	if Lattice.contains(p):
+		return "lattice"
 	return "studio" if Studio.contains(p) else ("lab" if Lab.contains(p) else "vault")
 
 static func room_at(room: String, local: Vector3) -> Vector3:
@@ -56,10 +58,11 @@ static func room_at(room: String, local: Vector3) -> Vector3:
 		"studio": return Studio.at(local)
 		"lab": return Lab.at(local)
 		"archive": return Archive.at(local)
+		"lattice": return Lattice.at(local)
 	return Vault.at(local)
 
 static func entry_of(room: String) -> Vector3:
-	return room_at(room, {"studio": Studio.ENTRY, "lab": Lab.ENTRY, "archive": Archive.ENTRY}.get(room, Vault.ENTRY))
+	return room_at(room, {"studio": Studio.ENTRY, "lab": Lab.ENTRY, "archive": Archive.ENTRY, "lattice": Lattice.ENTRY}.get(room, Vault.ENTRY))
 
 func mission(id: String) -> Dictionary:
 	for m in Game.missions:
@@ -77,7 +80,7 @@ func pos_of(s: Dictionary) -> Vector3:
 	var p := Vector2.ZERO
 	if s.has("vault"):
 		return Vault.at(Vector3(s.vault[0], s.vault[1], s.vault[2]))
-	for room in ["studio", "lab", "archive"]:
+	for room in ["studio", "lab", "archive", "lattice"]:
 		if s.has(room):
 			return room_at(room, Vector3(s[room][0], s[room][1], s[room][2]))
 	if s.has("at"):
@@ -101,7 +104,7 @@ func start(id: String) -> bool:
 func objective() -> String:
 	if Game.mission_active == "":
 		if not retry_info().is_empty():
-			return {"studio": "Retry at the door of the studio, Black Cube Plaza", "lab": "Retry at the door of the Mantid Laboratory, Ironhaven", "archive": "Retry at the ring of light by the Sanctuary of Vaelith"}.get(retry_info().get("room"), "Retry from the hatch at the Serpent Refinery, Redwater")
+			return {"studio": "Retry at the door of the studio, Black Cube Plaza", "lab": "Retry at the door of the Mantid Laboratory, Ironhaven", "archive": "Retry at the ring of light by the Sanctuary of Vaelith", "lattice": "Retry at the door of the Ring Array, Crown City"}.get(retry_info().get("room"), "Retry from the hatch at the Serpent Refinery, Redwater")
 		var n := next_available()
 		return "" if n.is_empty() else "Next: %s (%s)" % [n.title, MapData.place(n.start).name]
 	var text: String = step.get("text", "")
@@ -119,7 +122,7 @@ func objective() -> String:
 				if absf(rise) > 8.0:
 					text += "  (%s %d m)" % ["up" if rise > 0.0 else "down", int(absf(rise))]
 		"drones": text += "  %d left" % world.sky_war.drones.size()
-		"memories": text += "  %d/5" % heard.size()
+		"memories": text += "  %d/%d" % [heard.size(), _sites().size()]
 		"battle": text += "  %d left" % _enemies()
 		"evacuate": text += "  saved %d  lost %d" % [saved, lost]
 		"convoy": text += "  %d%%" % int(travelled / maxf(1.0, _route_length()) * 100.0)
@@ -160,6 +163,9 @@ func _clear_step() -> void:
 		world.sky_war.clear()
 		for i in Archive.PILLARS.size():
 			world.archive.set_heard(i, false)
+		for i in Lattice.THRONES.size():
+			world.lattice.set_heard(i, false)
+		world.lattice.set_anchors(false)
 	if world != null and world.get("lab") != null:
 		for i in Lab.LAMPS.size():
 			world.lab.light(i, false)
@@ -208,6 +214,8 @@ func _enter_step() -> void:
 		"enter":
 			if step.get("room", "vault") == "studio":
 				world.studio.reset_cores()
+			elif step.get("room", "vault") == "lattice":
+				world.lattice.reset_cores()
 			elif step.get("room", "vault") == "vault":
 				world.vault.set_gate(false)
 				world.vault.set_water(0.0)
@@ -322,6 +330,8 @@ func _enter_step() -> void:
 				_foes.append(n)
 		"destroy":
 			marker = pos_of(step)
+			if step.has("lattice"):
+				world.lattice.set_anchors(true)
 		"gates":
 			marker = pos_of({"pos": step.points[0]})
 		"phantoms":
@@ -386,7 +396,13 @@ func _enter_step() -> void:
 			_load_truck()
 		"memories":
 			heard.clear()
-			marker = Archive.at(Archive.PILLARS[0])
+			marker = _sites()[0]
+		"ending":
+			_busy = true
+			var id := Endings.which(int(Game.flags.get(Game.mission_active + "_choice", 0)), Game.stats, Game.flags)
+			Game.flags["ending"] = id
+			world.hud.banner(Endings.TITLES[id], "The future of New Amenti", Color(1.0, 0.85, 0.4), 12.0)
+			Game.dialogue_requested.emit(Endings.lines(id, Game.stats, Game.flags), _advance)
 		_:
 			push_error("Unknown mission step " + step.type)
 
@@ -438,11 +454,13 @@ func _complete(m: Dictionary) -> void:
 	Game.story_event.emit(m.id)
 	var following := next_available()
 	if following.is_empty() or int(following.chapter) != int(m.chapter):
-		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid", 6: "Beyond the Terran Veil", 7: "War of the Four Banners"}
-		var numeral: String = ["", "I", "II", "III", "IV", "V", "VI", "VII"][int(m.chapter)]
+		var names := {1: "Return to Emerald Grove", 2: "Rise of the Brotherhood", 3: "Blood of the Crimson Serpent", 4: "The Violet Crown", 5: "Children of the Mantid", 6: "Beyond the Terran Veil", 7: "War of the Four Banners", 8: "The Seven-Armed Revelation"}
+		var numeral: String = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"][int(m.chapter)]
 		world.hud.banner("CHAPTER %s COMPLETE" % numeral, names[int(m.chapter)], Color(0.5, 1.0, 0.65), 6.0)
 		if following.is_empty():
-			Game.say("The later chapters are not built yet; the city stays open.")
+			Game.say("The story is told. The city stays open.")
+	if m.id == "m49":  # the last thing on screen is the future you made
+		world.hud.banner(Endings.TITLES.get(Game.flags.get("ending", ""), "THE END"), "Chapter VIII complete    The city stays open", Color(1.0, 0.85, 0.4), 14.0)
 
 func fail(reason: String) -> void:
 	if Game.mission_active == "":
@@ -711,14 +729,17 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 		"convoy":
 			_drive_truck(delta)
 		"memories":
-			for i in Archive.PILLARS.size():
-				if not heard.has(i):
-					marker = Archive.at(Archive.PILLARS[i])
-					if pos.distance_to(marker) < 3.0:
-						_listen(i)
-					break
-			for i in Archive.PILLARS.size():
-				if not heard.has(i) and pos.distance_to(Archive.at(Archive.PILLARS[i])) < 3.0 and not _busy:
+			var sites := _sites()
+			var reach := 34.0 if step.has("places") else 3.0
+			var near := 1e9
+			for i in sites.size():
+				if heard.has(i):
+					continue
+				var d := flat_distance(pos, sites[i])
+				if d < near:
+					near = d
+					marker = sites[i]
+				if d < reach and not _busy:
 					_listen(i)
 		"boss":
 			if boss == null or not is_instance_valid(boss) or not boss.alive():
@@ -740,9 +761,10 @@ func _tick_new(delta: float, pos: Vector3) -> void:
 					Game.say("Nobody saw you.")
 				_advance()
 		"destroy":
+			var spots: Array = Lattice.CORES if step.has("lattice") else Studio.CORES
 			for i in 3:
-				if world.studio.health[i] > 0.0:
-					marker = Studio.at(Studio.CORES[i])
+				if _anchors().health[i] > 0.0:
+					marker = room_at("lattice" if step.has("lattice") else "studio", spots[i])
 					break
 		"survive":
 			var standing := 0
@@ -829,13 +851,13 @@ func _watch(delta: float) -> void:
 		_send_guards(2, "crown")
 
 func _broken() -> int:
-	return world.studio.health.filter(func(h): return h <= 0.0).size()
+	return _anchors().health.filter(func(h): return h <= 0.0).size()
 
 ## Called for every bullet that strikes a transmitter.
 func hit_core(i: int, amount: float) -> void:
 	if step.get("type") != "destroy" or _busy:
 		return
-	if not world.studio.hit_core(i, amount):
+	if not _anchors().hit_core(i, amount):
 		return
 	Audio.sfx("chime")
 	if _broken() >= 3:
@@ -848,6 +870,7 @@ static func door_of(room: String) -> Vector3:
 		"studio": return Studio.DOOR
 		"lab": return Lab.DOOR
 		"archive": return Archive.door()
+		"lattice": return Lattice.DOOR
 	return Vault.HATCH
 
 func _rename(n: NPC, text: String, col: Color) -> void:
@@ -1041,12 +1064,17 @@ func _listen(i: int) -> void:
 	if _busy or heard.has(i):
 		return
 	heard.append(i)
-	world.archive.set_heard(i, true)
+	var total := _sites().size()
+	if not step.has("places"):
+		if step.get("room", "archive") == "lattice":
+			world.lattice.set_heard(i, true)
+		else:
+			world.archive.set_heard(i, true)
 	_busy = true
 	Audio.sfx("chime")
 	Game.dialogue_requested.emit(step.stories[i], func():
 		_busy = false
-		if step.get("type") == "memories" and heard.size() >= 5:
+		if step.get("type") == "memories" and heard.size() >= total:
 			Game.train("discernment", 8.0)
 			_advance())
 
@@ -1224,3 +1252,22 @@ func _drive_truck(delta: float) -> void:
 	if travelled >= total:
 		Game.say("The bread arrived.")
 		_advance()
+
+## Where the memories wait: places in the world, or seats inside a room.
+func _sites() -> Array:
+	if step.has("places"):
+		return step.places.map(func(id): return pos_of({"at": id}))
+	var lattice: bool = step.get("room", "archive") == "lattice"
+	var local: Array = Lattice.THRONES if lattice else Archive.PILLARS
+	return local.map(func(p): return room_at("lattice" if lattice else "archive", p))
+
+func _anchors() -> Node3D:
+	return world.lattice if step.has("lattice") else world.studio
+
+## Once the story is told you may sit with the last question again.
+func can_reconsider() -> bool:
+	return Game.mission_active == "" and Game.missions_done.has("m49")
+
+func reconsider() -> void:
+	Game.missions_done.erase("m49")
+	Game.say("Sit with it again. Find Sir Jacob at the Temple.")

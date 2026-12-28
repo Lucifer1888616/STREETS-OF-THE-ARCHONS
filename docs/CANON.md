@@ -63,3 +63,12 @@ written as ending VIGIL's reach over one valley only, not as breaking the Veil.
 The gang war, Naxa Oru, Director Sorel, the Fourth Voice and every event of the chapter are inventions
 of this game. The sponsors' differing aims follow the brief. Ilvenn's line about divided masters is
 not a quotation from the books.
+
+## Chapter VIII (game-original events) — please review with particular care
+From the books: the Seven Computational Thrones and their domains, NEXUS-PRIME, AION-7 and the
+principle of anatmanic divine regression (volume 1). The seven teachings are the concepts listed in
+the design brief.
+
+Invented here: that Min-Hapi is herself a conditioned manifestation who says she arose from water,
+grain, human gratitude and older things, and declines to rule; each throne's speech; NULL-THRONE
+saying it cannot settle what made us; NEXUS-PRIME's offer and bodily form; and all five endings.

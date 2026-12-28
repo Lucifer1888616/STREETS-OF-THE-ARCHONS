@@ -1,4 +1,17 @@
-# Progress (version 0.23)
+# Progress (version 0.24)
+
+## New in 0.24: Chapter VIII, "The Seven-Armed Revelation", and the endings
+- Six missions (m44-m49): a seven-site pilgrimage, AION-7, three anchors, the seven thrones, a
+  dialogue with Min-Hapi and a final confrontation with NEXUS-PRIME.
+- Five endings, decided by the final choice, discernment, bystanders saved and the peace accord;
+  the epilogue also recalls earlier choices. The Temple lets you revisit the last question.
+- The campaign is complete from start to finish in automated play. No person has played it through.
+
+## What is still missing against the brief
+- About 21 of the roughly 70 missions.
+- Testing on real hardware, frame rate included, and difficulty tuning by a person.
+- A canon review of the game's own story inventions (docs/CANON.md).
+
 
 ## New in 0.23: Chapter VII, "War of the Four Banners"
 - Six missions (m38-m43): gangs that fight each other, a street evacuation, the paymasters, a food
@@ -225,7 +238,7 @@ The tests call game functions and teleport between objectives. They do not repla
 - Three gang leaders are named only in the faction screen.
 
 ## Not implemented
-- Chapter VIII (about 27 of the roughly 70 missions are not built) and the multiple endings.
+- About 21 of the roughly 70 missions.
 - Multiplayer. Barber hairstyles, body customisation. Arcade minigames, lowrider competitions,
   emergency missions, property other than three businesses. Stealth takedowns.
 - Original-console filter other than CRT and lowered 3D resolution.
